@@ -761,4 +761,260 @@
     line-height: 1.35;
     margin-top: 6px;
   }
+  .noprint,
+  .vb-panel:not(.vb-print) {
+    display: none !important;
+  }
+  .vb-panel.vb-print {
+    margin-top: 8px;
+    border: 1px solid #bdb4aa;
+    background: #fffdfb;
+  }
+}
+
+/* Earth Pro & 16-Zone Bars */
+.vs-touch {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.earth-panel,
+.vb-panel {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: #fffdfb;
+  min-width: 0;
+}
+
+.earth-head,
+.vb-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.earth-head h4,
+.vb-head h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.earth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.earth-select {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  max-width: 340px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.earth-warn,
+.earth-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.earth-warn {
+  background: #fff4df;
+  border: 1px solid #dfc08a;
+  color: #6b420b;
+}
+
+.earth-suggest {
+  background: #f5effb;
+  border: 1px solid #d1bee6;
+  color: var(--ink);
+}
+
+.earth-pins {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+
+.earth-pins h5 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+
+.earth-pin-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.earth-pin-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  gap: 10px;
+  align-items: center;
+}
+
+.vb-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.vb-print-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.vb-pill,
+.vb-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1px solid #cfc4d8;
+}
+
+.vb-pill.balanced,
+.vb-badge.balanced {
+  background: #edf7f2;
+  color: #1f5c47;
+  border-color: #9ec9b8;
+}
+
+.vb-pill.low,
+.vb-badge.low {
+  background: #fff4e1;
+  color: #7d4812;
+  border-color: #dec08b;
+}
+
+.vb-pill.high,
+.vb-badge.high {
+  background: #f3ecfc;
+  color: #4f2876;
+  border-color: #c5addf;
+}
+
+.vb-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.vb-row {
+  display: grid;
+  grid-template-columns: minmax(125px, 165px) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.vb-zone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vb-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vb-name {
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.vb-track {
+  height: 12px;
+  background: #f3ede4;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid #dfd4c3;
+}
+
+.vb-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.vb-fill.balanced {
+  background: #4e2b75;
+}
+
+.vb-fill.low {
+  background: #b76f24;
+}
+
+.vb-fill.high {
+  background: #27735a;
+}
+
+.vb-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+@media screen and (max-width: 640px) {
+  .earth-panel,
+  .vb-panel {
+    padding: 12px;
+  }
+  .earth-pin-row,
+  .vb-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .vb-stats {
+    justify-content: space-between;
+  }
 }

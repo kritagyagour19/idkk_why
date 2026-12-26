@@ -743,4 +743,94 @@
   main .vastu .vs-note p {
     color: #282138;
   }
+  main .vastu .noprint,
+  main .vastu .vb-panel:not(.vb-print) {
+    display: none !important;
+  }
+  main .vastu .vb-panel.vb-print {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid #9f968b;
+    border-radius: 0;
+    background: #fffdfb;
+    break-inside: auto;
+  }
+  main .vastu .vb-head,
+  main .vastu .vs-rec-remedies > h3,
+  main .vastu .rem-ref-box summary {
+    break-after: avoid;
+  }
+  main .vastu .vb-row {
+    break-inside: avoid;
+    font-size: 8.5pt;
+    gap: 6px;
+  }
+  main .vastu .vb-track {
+    border: 1px solid #555;
+    background: #fff;
+  }
+  main .vastu .vb-fill {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    background: #2f2540;
+  }
+  main .vastu .vb-badge {
+    border: 1px solid #444;
+    background: #f5f3f7;
+    color: #111;
+    font-size: 7.5pt;
+  }
+  main .vastu .vs-rec-remedies {
+    margin: 10px 10px 12px;
+    padding-top: 8px;
+    border-top: 1px solid #bdb4aa;
+  }
+  main .vastu .rem-cards {
+    display: block;
+  }
+  main .vastu .rem-card {
+    break-inside: avoid;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid #bdb4aa;
+    border-radius: 0;
+    background: #fffdfb;
+  }
+  main .vastu .rem-card h4 {
+    font-size: 9.5pt;
+    color: #161121;
+  }
+  main .vastu .rem-zone-pill {
+    border: 1px solid #6b5b7d;
+    background: #f4f1f8;
+    color: #211533;
+    font-size: 8pt;
+  }
+  main .vastu .rem-summary,
+  main .vastu .rem-specs {
+    font-size: 8.5pt;
+    line-height: 1.32;
+    color: #1e1829;
+  }
+  main .vastu .rem-specs dt {
+    color: #111;
+  }
+  main .vastu .rem-specs dd {
+    color: #2d2638;
+  }
+  main .vastu .rem-table {
+    font-size: 8pt;
+  }
+  main .vastu .rem-table th,
+  main .vastu .rem-table td {
+    border-color: #bbb2a6;
+    padding: 4px 6px;
+  }
+  main .vastu .rem-oil-card,
+  main .vastu .rem-devta-card,
+  main .vastu .rem-guide-card {
+    break-inside: avoid;
+    border: 1px solid #bdb4aa;
+    border-radius: 0;
+  }
 }
