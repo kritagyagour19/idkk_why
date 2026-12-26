@@ -134,8 +134,30 @@ export function VastuDial({
   const { result, bearing, room } = checks[active]
   const door = room.use === 'entrance'
   const showEntries = door && overlay === 'zones'
-  const mapped = plan === 'illustration' || !!image
+  const mapped = plan === 'illustration' || plan === 'geo' || !!image
   const focus = bearing === null ? null : polar(bearing + north, 221)
+
+  const geoBoundaryPath =
+    plan === 'geo' && property.geo?.boundary && property.geo.boundary.length >= 3
+      ? [
+          property.geo.boundary,
+          ...(property.geo.holes ?? []),
+        ]
+          .map(
+            (ring) =>
+              'M' +
+              ring
+                .map(
+                  (pt) =>
+                    (box.x + pt.x * box.width).toFixed(2) +
+                    ' ' +
+                    (box.y + pt.y * box.height).toFixed(2),
+                )
+                .join('L') +
+              'Z',
+          )
+          .join(' ')
+      : null
   function place(e: MouseEvent<SVGSVGElement>) {
     const svg = e.currentTarget
     const transform = svg.getScreenCTM()
@@ -239,6 +261,17 @@ export function VastuDial({
       ) : (
         plan === 'illustration' && <SamplePlan box={box} />
       )}
+      {geoBoundaryPath && (
+        <path
+          d={geoBoundaryPath}
+          fill={image ? '#ffffff22' : '#fffdf7'}
+          fillRule="evenodd"
+          stroke="#4c2c6e"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+          pointerEvents="none"
+        />
+      )}
       {mapped && overlay === 'rooms' && (
         <g pointerEvents="none" className="plan-fills">
           {checks.map((c, i) => {
@@ -265,7 +298,11 @@ export function VastuDial({
           <>
             <defs>
               <clipPath id={clip}>
-                <rect {...box} />
+                {geoBoundaryPath ? (
+                  <path d={geoBoundaryPath} clipRule="evenodd" />
+                ) : (
+                  <rect {...box} />
+                )}
               </clipPath>
             </defs>
             <g clipPath={'url(#' + clip + ')'} className="plan-sectors" pointerEvents="none">
