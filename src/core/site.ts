@@ -11,6 +11,44 @@ import { entries } from '../data/vastu'
 import type { Lang } from '../data/terms'
 import type { Verdict, Placement } from './vastu'
 
+export type TriCheck = 'ok' | 'issue'
+export type SurroundingFlag =
+  | 'tall_N_E'
+  | 'temple_shadow'
+  | 'above_bank'
+  | 'dead_end'
+  | 'power_pylon'
+  | 'thorny_trees'
+
+export type SiteTests = {
+  soilFill?: 'overflow' | 'equal' | 'less'
+  waterRetention?: 'full' | 'partial' | 'empty'
+  waterSpin?: 'cw' | 'ccw' | 'still'
+  smell?: 'pleasant' | 'neutral' | 'foul'
+  excavationFinds?: ('clear' | 'bricks' | 'charcoal' | 'bones' | 'anthill')[]
+  lampTest?: 'steady_ne' | 'burns_well' | 'extinguishes'
+  prishthaBhumi?: 'kurma' | 'gaja' | 'daitya' | 'naga'
+  soilClass?:
+    | 'brahmin_white'
+    | 'kshatriya_red'
+    | 'vaishya_yellow'
+    | 'shudra_black'
+    | 'marshy_saline'
+    | 'rocky_uneven'
+  dowsingStatus?: 'clear' | 'mild' | 'strong'
+  stressSigns?: ('cracks' | 'damp' | 'bent_trees' | 'pests' | 'emf_nearby' | 'pet_avoidance')[]
+  vithiShoola?: 'none' | 'N_NE' | 'E_NE' | 'S_SE' | 'W_NW' | 'N_NW' | 'E_SE' | 'S_SW' | 'W_SW'
+  basement?: 'none' | 'whole' | 'N_E_NE' | 'S_W_SW' | 'partial_other'
+  surroundings?: SurroundingFlag[]
+  readiness?: {
+    shilanyasLeveled?: TriCheck
+    boundariesVerified?: TriCheck
+    titleDocsChecked?: TriCheck
+    approachUnblocked?: TriCheck
+    drainageSlopeVerified?: TriCheck
+  }
+}
+
 export type Site = {
   industrial?: boolean
   shape?: keyof typeof shapes
@@ -19,9 +57,70 @@ export type Site = {
   westCut?: boolean
   gate?: string[]
   slope?: string
+  tests?: SiteTests
 }
 export type Advice = { key: string; title: string; status: Verdict; detail: string; source: string }
-const dict = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
+const dict = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+const TEST_ENUMS: Record<string, readonly string[]> = {
+  soilFill: ['overflow', 'equal', 'less'],
+  waterRetention: ['full', 'partial', 'empty'],
+  waterSpin: ['cw', 'ccw', 'still'],
+  smell: ['pleasant', 'neutral', 'foul'],
+  lampTest: ['steady_ne', 'burns_well', 'extinguishes'],
+  prishthaBhumi: ['kurma', 'gaja', 'daitya', 'naga'],
+  soilClass: [
+    'brahmin_white',
+    'kshatriya_red',
+    'vaishya_yellow',
+    'shudra_black',
+    'marshy_saline',
+    'rocky_uneven',
+  ],
+  dowsingStatus: ['clear', 'mild', 'strong'],
+  vithiShoola: ['none', 'N_NE', 'E_NE', 'S_SE', 'W_NW', 'N_NW', 'E_SE', 'S_SW', 'W_SW'],
+  basement: ['none', 'whole', 'N_E_NE', 'S_W_SW', 'partial_other'],
+}
+
+const TEST_LISTS: Record<string, readonly string[]> = {
+  excavationFinds: ['clear', 'bricks', 'charcoal', 'bones', 'anthill'],
+  stressSigns: ['cracks', 'damp', 'bent_trees', 'pests', 'emf_nearby', 'pet_avoidance'],
+  surroundings: ['tall_N_E', 'temple_shadow', 'above_bank', 'dead_end', 'power_pylon', 'thorny_trees'],
+}
+
+const READINESS_KEYS = [
+  'shilanyasLeveled',
+  'boundariesVerified',
+  'titleDocsChecked',
+  'approachUnblocked',
+  'drainageSlopeVerified',
+]
+
+function validList(v: unknown, allowed: readonly string[]) {
+  return (
+    Array.isArray(v) &&
+    new Set(v).size === v.length &&
+    v.every((item) => typeof item === 'string' && allowed.includes(item))
+  )
+}
+
+export function validSiteTests(t: unknown): t is SiteTests {
+  if (!dict(t)) return false
+  return Object.entries(t).every(([k, v]) => {
+    if (v === undefined) return true
+    if (Object.hasOwn(TEST_ENUMS, k)) return typeof v === 'string' && TEST_ENUMS[k].includes(v)
+    if (Object.hasOwn(TEST_LISTS, k)) return validList(v, TEST_LISTS[k])
+    if (k === 'readiness') {
+      return (
+        dict(v) &&
+        Object.entries(v).every(
+          ([rk, rv]) => READINESS_KEYS.includes(rk) && (rv === undefined || rv === 'ok' || rv === 'issue'),
+        )
+      )
+    }
+    return false
+  })
+}
 // Preserve records saved before a field could have several observations.
 export function fieldValues(value: Observation | Observation[] | undefined): Observation[] {
   return Array.isArray(value) ? value : value === undefined ? [] : [value]
@@ -42,7 +141,7 @@ export function validSite(s: Site) {
   return (
     dict(s) &&
     Object.keys(s).every((k) =>
-      ['industrial', 'shape', 'corners', 'fields', 'gate', 'slope', 'westCut'].includes(k),
+      ['industrial', 'shape', 'corners', 'fields', 'gate', 'slope', 'westCut', 'tests'].includes(k),
     ) &&
     (s.westCut === undefined || typeof s.westCut === 'boolean') &&
     (s.industrial === undefined || typeof s.industrial === 'boolean') &&
@@ -59,7 +158,8 @@ export function validSite(s: Site) {
     (s.gate === undefined ||
       (Array.isArray(s.gate) &&
         new Set(s.gate).size === s.gate.length &&
-        s.gate.every((c) => entries.some((e) => e.code === c))))
+        s.gate.every((c) => entries.some((e) => e.code === c)))) &&
+    (s.tests === undefined || validSiteTests(s.tests))
   )
 }
 

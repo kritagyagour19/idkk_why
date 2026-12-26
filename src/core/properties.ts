@@ -2,12 +2,40 @@ import { contains } from './plan'
 import { validOffice } from '../data/industry'
 import { validSite } from './site'
 import { activities } from '../data/vastu'
-import { aaya, type Point, type Property } from './vastu'
+import { aaya, type GeoPlot, type Point, type Property } from './vastu'
 
 export type SavedProperty = Property & { id: string }
 const key = 'jyoti.properties.v1'
 const within = (n: number, max: number) => Number.isFinite(n) && n >= 0 && n <= max
 const point = (p: Point) => p && within(p.x, 1) && within(p.y, 1)
+const pos = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0
+const ring = (pts: unknown) =>
+  Array.isArray(pts) && pts.length >= 3 && pts.length <= 5000 && pts.every(point)
+
+function validGeo(g: GeoPlot, plan: Property['plan']) {
+  if (!g || typeof g !== 'object' || Array.isArray(g)) return false
+  if (
+    !Number.isFinite(g.lat) ||
+    g.lat < -90 ||
+    g.lat > 90 ||
+    !Number.isFinite(g.lon) ||
+    g.lon < -180 ||
+    g.lon > 180 ||
+    !point(g.geoOrigin) ||
+    !within(g.frameWidthFt, 1e8) ||
+    !within(g.frameHeightFt, 1e8)
+  )
+    return false
+  if (plan === 'geo' && (!pos(g.frameWidthFt) || !pos(g.frameHeightFt))) return false
+  if (g.obbWidthFt !== undefined && !pos(g.obbWidthFt)) return false
+  if (g.obbHeightFt !== undefined && !pos(g.obbHeightFt)) return false
+  if (g.areaSqFt !== undefined && !pos(g.areaSqFt)) return false
+  if (g.perimeterFt !== undefined && !pos(g.perimeterFt)) return false
+  if (g.frontageDeg !== undefined && !within(g.frontageDeg, 360)) return false
+  if (g.boundary !== undefined && !ring(g.boundary)) return false
+  if (g.holes !== undefined && (!Array.isArray(g.holes) || !g.holes.every(ring))) return false
+  return true
+}
 
 function validate(p: SavedProperty) {
   if (
@@ -20,7 +48,7 @@ function validate(p: SavedProperty) {
     !point(p.center) ||
     !Number.isFinite(p.aspect) ||
     p.aspect <= 0 ||
-    !['blank', 'illustration', 'local'].includes(p.plan) ||
+    !['blank', 'illustration', 'local', 'geo'].includes(p.plan) ||
     !Array.isArray(p.rooms) ||
     p.rooms[0]?.use !== 'entrance' ||
     !p.rooms.every(
@@ -44,6 +72,7 @@ function validate(p: SavedProperty) {
   )
     throw new Error('Invalid property')
   if (p.site !== undefined && !validSite(p.site)) throw new Error('Invalid site')
+  if (p.geo !== undefined && !validGeo(p.geo, p.plan)) throw new Error('Invalid geo')
   if (p.size !== undefined) aaya(p.size)
 }
 
@@ -69,6 +98,7 @@ export function saveProperty(p: Property, id?: string) {
     note: p.note,
     plan: p.plan,
     size: p.size,
+    geo: p.geo,
     site: p.site,
   }
   validate(record)

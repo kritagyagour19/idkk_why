@@ -15,6 +15,20 @@ export type Placement = {
   office?: OfficeAnswers
 }
 export type Dimensions = { length: number; width: number } // whole inches
+export type GeoPlot = {
+  lat: number
+  lon: number
+  geoOrigin: Point
+  frameWidthFt: number
+  frameHeightFt: number
+  obbWidthFt?: number
+  obbHeightFt?: number
+  areaSqFt?: number
+  perimeterFt?: number
+  frontageDeg?: number
+  boundary?: Point[]
+  holes?: Point[][]
+}
 export type Property = {
   site?: Site
   name: string
@@ -24,8 +38,9 @@ export type Property = {
   aspect: number
   rooms: Placement[]
   size?: Dimensions
+  geo?: GeoPlot
   note: string
-  plan: 'blank' | 'illustration' | 'local'
+  plan: 'blank' | 'illustration' | 'local' | 'geo'
 }
 
 export function newProperty(name: string, client: string): Property {
@@ -178,4 +193,21 @@ export function aaya({ length, width }: Dimensions) {
   const number = income % 144 === 0 ? income / 144 || 8 : null
   const direction = number ? zones[(2 + number * 2) % 16].code : null
   return { area: area / 144, aaya: income / 144, vyaya: expense / 144, number, direction }
+}
+
+/**
+ * Compute Aaya & Vyaya remainders directly from a surveyed whole-sq-ft polygon area.
+ * Leaves `number` and `direction` null because non-rectangular parcels should not infer directional lookups.
+ */
+export function aayaFromArea(areaSqFt: number) {
+  if (!Number.isFinite(areaSqFt) || areaSqFt <= 0) throw new RangeError('Invalid area')
+  const rounded = Math.round(areaSqFt)
+  if (rounded <= 0) throw new RangeError('Invalid area')
+  return {
+    area: rounded,
+    aaya: rounded % 8,
+    vyaya: (rounded * 3) % 8,
+    number: null,
+    direction: null,
+  }
 }
