@@ -322,18 +322,24 @@ export function AlignForm({
         <input
           name="north"
           required
+          readOnly={p.plan === 'geo'}
           type="number"
           step="any"
           min="0"
           max="360"
-          defaultValue={Number(p.north.toFixed(6))}
+          defaultValue={p.plan === 'geo' ? 0 : Number(p.north.toFixed(6))}
         />
       </label>
       <p className="small-note">
-        {t(
-          'Up is 0°, right is 90°, down is 180° and left is 270°.',
-          'ऊपर 0°, दाएँ 90°, नीचे 180° और बाएँ 270° है।',
-        )}
+        {p.plan === 'geo'
+          ? t(
+              'Google Earth boundaries are anchored to true North (0°).',
+              'गूगल अर्थ सीमाएँ वास्तविक उत्तर (0°) पर स्थिर रहती हैं।',
+            )
+          : t(
+              'Up is 0°, right is 90°, down is 180° and left is 270°.',
+              'ऊपर 0°, दाएँ 90°, नीचे 180° और बाएँ 270° है।',
+            )}
       </p>
       <div className="split">
         <label>

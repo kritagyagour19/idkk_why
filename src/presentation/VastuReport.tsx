@@ -6,10 +6,12 @@ import type { Lang } from '../data/terms'
 import { activities, elements, verdicts, entries, zones, type Activity } from '../data/vastu'
 import {
   aaya,
+  aayaFromArea,
   alternatives,
   clockForZone,
   checkBearing,
   sectorRange,
+  type GeoPlot,
   type Inspection,
   type Dimensions,
   type Verdict,
@@ -199,14 +201,16 @@ export function Finding({
 
 export function Measurements({
   size,
+  geo,
   lang: { t, locale },
   edit,
 }: {
   size?: Dimensions
+  geo?: GeoPlot
   lang: Lang
   edit: () => void
 }) {
-  const result = size && aaya(size)
+  const result = size ? aaya(size) : geo?.areaSqFt && geo.areaSqFt > 0 ? aayaFromArea(Math.round(geo.areaSqFt)) : undefined
   const label = t('Aaya and Vyaya', 'आय और व्यय')
   const format = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 5 })
   const length = (inches: number) => Math.floor(inches / 12) + '′ ' + (inches % 12) + '″'
@@ -217,8 +221,9 @@ export function Measurements({
       : result.aaya > result.vyaya
         ? t('Aaya is greater', 'आय अधिक है')
         : t('Vyaya is greater', 'व्यय अधिक है'))
+  const hasAny = !!(size || geo?.areaSqFt)
   return (
-    <section className={'panel vs-measures' + (size ? '' : ' vs-screen')}>
+    <section className={'panel vs-measures' + (hasAny ? '' : ' vs-screen')}>
       <div className="vs-heading">
         <h2>
           <Ruler size={20} />
@@ -229,11 +234,13 @@ export function Measurements({
           {size ? t('Edit dimensions', 'माप बदलें') : t('Add dimensions', 'माप जोड़ें')}
         </button>
       </div>
-      {result && size ? (
+      {result && hasAny ? (
         <div className="vs-measure-content">
           <div className="vs-equation">
             <span>
-              {length(size.length)} × {length(size.width)} = {format(result.area)} {t('sq ft', 'वर्ग फ़ुट')}
+              {size
+                ? `${length(size.length)} × ${length(size.width)} = ${format(result.area)} ${t('sq ft', 'वर्ग फ़ुट')}`
+                : `${t('Surveyed polygon', 'मापित भूखंड')} = ${format(result.area)} ${t('sq ft', 'वर्ग फ़ुट')}`}
             </span>
             <span>
               {t('Aaya', 'आय')} · {format(result.area)} mod 8 = <b>{format(result.aaya)}</b>
@@ -242,11 +249,21 @@ export function Measurements({
               {t('Vyaya', 'व्यय')} · ({format(result.area)} × 3) mod 8 = <b>{format(result.vyaya)}</b>
             </span>
           </div>
+          {geo?.areaSqFt !== undefined && (
+            <p className="vs-meta">
+              {t('Surveyed Earth area:', 'अर्थ भूखंड क्षेत्रफल:')} {format(Math.round(geo.areaSqFt))} {t('sq ft', 'वर्ग फ़ुट')}
+              {geo.perimeterFt !== undefined && ` · ${t('Perimeter:', 'परिधि:')} ${format(Math.round(geo.perimeterFt))} ${t('ft', 'फ़ुट')}`}
+              {geo.obbWidthFt !== undefined && geo.obbHeightFt !== undefined && ` · ${t('Span:', 'आयाम:')} ${format(Math.round(geo.obbWidthFt))} × ${format(Math.round(geo.obbHeightFt))} ${t('ft', 'फ़ुट')}`}
+              {geo.frontageDeg !== undefined && ` · ${t('Frontage:', 'मुख दिशा:')} ${Math.round(geo.frontageDeg)}°`}
+            </p>
+          )}
           <p>
             {compare} ·{' '}
             {result.number
               ? t('Direction number ', 'दिशा अंक ') + result.number + ' (' + result.direction + ')'
-              : t('Fractional remainder. No direction assigned.', 'शेष भिन्न में है। दिशा तय नहीं की गई।')}
+              : !size
+                ? t('Derived from surveyed Earth boundary area (directional number requires rectangular L × W).', 'मापित सीमा क्षेत्रफल से गणना (आयताकार लंबाई × चौड़ाई होने पर दिशा अंक मिलता है)।')
+                : t('Fractional remainder. No direction assigned.', 'शेष भिन्न में है। दिशा तय नहीं की गई।')}
           </p>
           <p className="vs-meta">
             {t(

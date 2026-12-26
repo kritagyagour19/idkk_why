@@ -4,6 +4,7 @@ import { scanPlan, type Scan } from '../core/planScan'
 import { candidates, contains } from '../core/plan'
 import './plan.css'
 import { VastuStudy } from './VastuStudy'
+import { EarthTools } from './EarthTools'
 import { useState, useEffect, useRef, useLayoutEffect, type ReactNode } from 'react'
 import {
   BookOpen,
@@ -46,16 +47,17 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
   const [studyKey, setStudyKey] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [image, setImage] = useState<string>()
+  const [printZoneBars, setPrintZoneBars] = useState(false)
   const [overlay, setOverlay] = useState<OverlayMode>('rooms')
   const [scan, setScan] = useState<Scan>()
   const [retry, rescan] = useState(0)
   useEffect(() => {
     setScan(undefined)
-    if (!image) return
+    if (!image || p.plan === 'geo') return
     const controller = new AbortController()
     void scanPlan(image, controller.signal, setScan)
     return () => controller.abort()
-  }, [image, retry])
+  }, [image, retry, p.plan])
   const [selected, select] = useState(0)
   const [mode, setMode] = useState<DialMode>('place')
   const [dialog, open] = useState<Dialog>()
@@ -80,7 +82,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
   const outlines = p.rooms.some((r) => r.outline)
   const checks = inspect(p)
   const current = checks[selected]
-  const hasPlan = p.plan === 'illustration' || !!image
+  const hasPlan = p.plan === 'illustration' || p.plan === 'geo' || !!image
   const warn = t(
     'Changes to this property have not been saved. Discard them?',
     'इस संपत्ति के बदलाव सहेजे नहीं गए हैं। इन्हें छोड़ दें?',
@@ -257,6 +259,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
     setImage(undefined)
     change({
       plan: 'blank',
+      geo: undefined,
       aspect: 1,
       north: 0,
       center: { x: 0.5, y: 0.5 },
@@ -337,16 +340,18 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
             {t('Set centre', 'केंद्र चुनें')}
           </button>
         )}
-        <button
-          aria-pressed={mode === 'north'}
-          onClick={() => {
-            setMode(mode === 'north' ? 'place' : 'north')
-            notify('')
-          }}
-        >
-          <Navigation />
-          {t('Set north', 'उत्तर चुनें')}
-        </button>
+        {p.plan !== 'geo' && (
+          <button
+            aria-pressed={mode === 'north'}
+            onClick={() => {
+              setMode(mode === 'north' ? 'place' : 'north')
+              notify('')
+            }}
+          >
+            <Navigation />
+            {t('Set north', 'उत्तर चुनें')}
+          </button>
+        )}
         <button onClick={() => open('align')}>
           <Compass />
           {t('North', 'उत्तर')} {degrees(p.north)}
@@ -405,6 +410,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
       </div>
       <VastuStudy
         key={studyKey}
+        property={p}
         lang={lang}
         site={p.site ?? {}}
         checks={checks}
@@ -436,7 +442,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
                 )}
               </p>
             )}
-            {image && (
+            {image && p.plan !== 'geo' && (
               <div className="plan-scan vs-screen">
                 <ScanLine size={21} />
                 <div role="status">
@@ -527,13 +533,45 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
             </div>
           </section>
         </div>
+        <EarthTools
+          property={p}
+          checks={checks}
+          lang={lang}
+          printZoneBars={printZoneBars}
+          onTogglePrintZoneBars={setPrintZoneBars}
+          onImportGeo={(patch, overlayDataUrl) => {
+            setImage(overlayDataUrl)
+            change({
+              ...patch,
+              rooms: p.rooms.map((r) => ({ ...r, outline: undefined })),
+            })
+          }}
+          onApplyCorners={(corners, westCut) => {
+            change({
+              site: {
+                ...p.site,
+                corners: { ...p.site?.corners, ...corners },
+                westCut: westCut || p.site?.westCut,
+              },
+            })
+            notify(t('Corner geometry updated under Plot & Site.', 'भूखंड व परीक्षण में कोने के दोष लागू किए गए।'))
+          }}
+          onAddRooms={(added) => {
+            change({
+              rooms: [...p.rooms, ...added.map((a) => ({ use: a.use, name: a.name, at: a.at }))],
+            })
+          }}
+          onClearGeo={detach}
+          onNotice={notify}
+          onError={setError}
+        />
         <section className="vs-print-report">
           <h2>{t('Placement details', 'स्थान का विवरण')}</h2>
           {checks.map((item, i) => (
             <Finding key={i} item={item} lang={lang} index={i} print />
           ))}
         </section>
-        <Measurements lang={lang} size={p.size} edit={() => open('measure')} />
+        <Measurements lang={lang} size={p.size} geo={p.geo} edit={() => open('measure')} />
       </VastuStudy>
       {p.note && (
         <section className="panel vs-note">

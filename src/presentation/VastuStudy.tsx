@@ -1,7 +1,10 @@
 import { PlotPreview } from './PlotPreview'
+import { SiteTestsView } from './SiteTestsView'
+import { RemediesView } from './RemediesView'
 import { useState, type ReactNode } from 'react'
 import { officeAdvice, fieldValues, siteAdvice, gateAdvice, type Site, type Advice } from '../core/site'
-import { alternatives, type Inspection } from '../core/vastu'
+import { remediesFor } from '../core/remedies'
+import { alternatives, type Inspection, type Property } from '../core/vastu'
 import { changes, corners, devtas, mandala, observations, shapes, type Observation } from '../data/site'
 import { gateRatings, conditionalGates, isIndustrial, slopes } from '../data/industry'
 import { entries } from '../data/vastu'
@@ -9,7 +12,7 @@ import type { Lang } from '../data/terms'
 import { Status, explanation, readingName } from './VastuReport'
 import './site.css'
 
-type Props = { site: Site; lang: Lang; checks: Inspection[]; change: (site: Site) => void }
+type Props = { property: Property; site: Site; lang: Lang; checks: Inspection[]; change: (site: Site) => void }
 
 function Row({ item, lang }: { item: Advice; lang: Lang }) {
   return (
@@ -370,17 +373,20 @@ function Industry({ site, lang, checks, change, items }: Props & { items: Advice
 }
 
 export function VastuStudy({ children, ...props }: Props & { children: ReactNode }) {
-  const { lang, site, checks } = props
+  const { lang, site, checks, property } = props
   const { t } = lang
   const [tab, open] = useState(0)
+  const [showRemedies, setShowRemedies] = useState(true)
   const tabs = [
     t('Layout', 'नक्शा'),
     t('45 Devtas', '45 देवता'),
-    t('Plot', 'भूखंड'),
+    t('Plot & Site', 'भूखंड व परीक्षण'),
     t('Industrial', 'औद्योगिक'),
+    t('Remedies', 'उपाय'),
     t('Recommendations', 'सुझाव'),
   ]
   const items = siteAdvice(site, lang, checks[0].result?.code)
+  const remedyCount = remediesFor(property, lang).cards.length
   const all = [...items]
   for (const [i, c] of checks.entries()) {
     if (site.industrial) {
@@ -428,19 +434,37 @@ export function VastuStudy({ children, ...props }: Props & { children: ReactNode
       <div className={tab === 0 ? '' : 'site-hidden'}>{children}</div>
       <div className="vs-screen">
         {tab === 1 && <Fields {...props} items={items} />}
-        {tab === 2 && <Plot {...props} items={items} />}
+        {tab === 2 && (
+          <>
+            <Plot {...props} items={items} />
+            <SiteTestsView site={site} lang={lang} change={props.change} />
+          </>
+        )}
         {tab === 3 && <Industry {...props} items={items} />}
+        {tab === 4 && <RemediesView property={property} lang={lang} />}
       </div>
       <section
         className={
           'panel site-summary ' +
-          (tab === 4 ? '' : 'site-hidden') +
-          (items.length || site.industrial || tab === 4 ? '' : ' vs-screen')
+          (tab === 5 ? '' : 'site-hidden') +
+          (items.length || site.industrial || tab === 5 ? '' : ' vs-screen')
         }
       >
         <div className="vs-heading">
-          <h2>{tabs[4]}</h2>
-          <span>{site.industrial ? t('Industrial', 'औद्योगिक') : t('Residential', 'आवासीय')}</span>
+          <h2>{tabs[5]}</h2>
+          <div className="vs-rec-actions">
+            {remedyCount > 0 && (
+              <button
+                type="button"
+                className="text-btn noprint vs-touch"
+                aria-pressed={showRemedies}
+                onClick={() => setShowRemedies((v) => !v)}
+              >
+                {showRemedies ? t('Hide remedies', 'उपाय छिपाएँ') : t('Show remedies', 'उपाय दिखाएँ')}
+              </button>
+            )}
+            <span>{site.industrial ? t('Industrial', 'औद्योगिक') : t('Residential', 'आवासीय')}</span>
+          </div>
         </div>
         <PlotPreview site={site} lang={lang} />
         {!all.length && (
@@ -454,6 +478,12 @@ export function VastuStudy({ children, ...props }: Props & { children: ReactNode
         {all.map((item) => (
           <Row key={item.key} item={item} lang={lang} />
         ))}
+        {showRemedies && remedyCount > 0 && (
+          <div className="vs-rec-remedies">
+            <h3>{t('Non-Structural Remedies', 'बिना तोड़फोड़ उपाय')}</h3>
+            <RemediesView property={property} lang={lang} compact />
+          </div>
+        )}
       </section>
     </>
   )
