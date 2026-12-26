@@ -10,6 +10,7 @@ import {
 import { entries } from '../data/vastu'
 import type { Lang } from '../data/terms'
 import type { Verdict, Placement } from './vastu'
+import { evaluateSiteTests } from './siteTests'
 
 export type TriCheck = 'ok' | 'issue'
 export type SurroundingFlag =
@@ -421,6 +422,7 @@ export function siteAdvice(site: Site, lang: Lang, middle?: string) {
         source: factory + '3–5',
       })
   }
+  if (site.tests) list.push(...evaluateSiteTests(site.tests, lang))
   return list
 }
 
