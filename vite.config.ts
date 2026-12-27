@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          'react-runtime': ['react', 'react-dom/client'],
           'vastu-data': ['./src/core/coverage.ts', './src/core/plan.ts', './src/core/properties.ts'],
           tesseract: ['tesseract.js'],
           astronomy: ['astronomy-engine'],

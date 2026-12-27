@@ -1,27 +1,14 @@
-import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, CircleHelp, Maximize2, TriangleAlert } from 'lucide-react'
-import type { Client } from '../core/birth'
-import {
-  aspects,
-  chart,
-  formatAngle,
-  kendraYogas,
-  kundli,
-  lords,
-  rashis,
-  signDignities,
-  signTraits,
-  type ChartType,
-  type Kundli,
-  type Placement,
-} from '../core/kundli'
-import { type Period } from '../core/dasha'
-import { glyphs, type Lang } from '../data/terms'
-import { GrahaIcon, Highlights } from './Artwork'
-import { Chart } from './Chart'
+import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import type { Client, Place } from '../core/birth'
+import { chart, formatAngle, kendraYogas, kundli, rashis, type ChartType, type Kundli } from '../core/kundli'
+import type { Period } from '../core/dasha'
+import type { Lang } from '../data/terms'
+import { Highlights } from './Artwork'
+import { ChartReport, type ChartStyle } from './ChartReport'
+import { Gochar } from './Gochar'
 import { NatalDetails } from './NatalDetails'
 import { AstrologyPredictions } from './Predictions'
-import { Modal } from './Modal'
 
 const inPeriod = (p: Period, now: number) => p.start <= now && now < p.end
 
@@ -141,116 +128,6 @@ function Panchang({ k, lang }: { k: Kundli; lang: Lang }) {
   )
 }
 
-function Positions({
-  rows,
-  lang,
-  active,
-  select,
-  type,
-}: {
-  rows: Placement[]
-  lang: Lang
-  active?: string
-  select: (s?: string) => void
-  type: ChartType
-}) {
-  const { t } = lang
-  const p = rows.find((p) => p.body === active)
-  const natal = type === 'D1' || type === 'Moon'
-  return (
-    <section className="panel positions">
-      <div className="section-heading">
-        <h2>{t('Planetary positions', 'ग्रह स्थिति')}</h2>
-        <span className="retro-legend">
-          <span className="retro">R</span>
-          {t('Retrograde', 'वक्री')}
-        </span>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>{t('Planet', 'ग्रह')}</th>
-            <th>{t('Sign', 'राशि')}</th>
-            {natal ? (
-              <>
-                <th>{t('Degree', 'अंश')}</th>
-                <th>
-                  {t('Nakshatra', 'नक्षत्र')} <span>· {t('Pada', 'चरण')}</span>
-                </th>
-              </>
-            ) : (
-              <>
-                <th>{t('Sign lord', 'राशि स्वामी')}</th>
-                <th>{t('Aspects', 'दृष्टि')}</th>
-              </>
-            )}
-            <th>{t('House', 'भाव')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.body}
-              className={p === row ? 'selected' : ''}
-              onClick={() => select(p === row ? undefined : row.body)}
-            >
-              <th scope="row">
-                <button aria-pressed={p === row} title={t('Show placement details', 'ग्रह विवरण देखें')}>
-                  <GrahaIcon body={row.body} />
-                  {t(row.body)}
-                  {row.retrograde && <sup className="retro">R</sup>}
-                </button>
-              </th>
-              <td>{t(rashis[row.sign])}</td>
-              {natal ? (
-                <>
-                  <td>{formatAngle(row.longitude % 30)}</td>
-                  <td>
-                    {t(row.star)} <span>· {row.pada}</span>
-                  </td>
-                </>
-              ) : (
-                <>
-                  <td>{t(lords[row.sign])}</td>
-                  <td>{aspects(row).join(', ') || '—'}</td>
-                </>
-              )}
-              <td>{row.house}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {p && (
-        <div className="detail-row" role="status">
-          <strong>{t(p.body)}</strong>
-          <span>
-            {t('Sign lord', 'राशि स्वामी')} · {t(lords[p.sign])}
-          </span>
-          <span>
-            {t('Natal star lord', 'जन्म नक्षत्र स्वामी')} · {t(p.starLord)}
-          </span>
-          {natal && (
-            <span>
-              {[signTraits(p.sign).element, signTraits(p.sign).mode, ...signDignities(p)]
-                .map((x) => t(x))
-                .join(' · ')}
-            </span>
-          )}
-          {p.body !== 'Lagna' && (
-            <span>
-              {t('Aspects houses', 'दृष्टि भाव')} · {aspects(p).join(', ')}
-            </span>
-          )}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function nearBoundary(degree: number, span: number) {
-  return Math.abs(degree - Math.round(degree / span) * span) < 0.02
-}
-
 export function Astrology({
   client,
   lang,
@@ -264,24 +141,15 @@ export function Astrology({
   const k = useMemo(() => kundli(client), [client])
   const [type, setType] = useState<ChartType>('D1')
   const [southern, setSouthern] = useState(false)
-  const [active, select] = useState<string>()
-  const [expand, setExpand] = useState(false)
-  const [help, setHelp] = useState(false)
-  const natal = chart(k, 'D1'),
-    rows = chart(k, type)
+  const [gochar, showGochar] = useState(false)
+  // The Kundli action in Predictions returns to the last natal chart.
+  useEffect(() => {
+    if (predictions) showGochar(false)
+  }, [predictions])
+  const natal = chart(k, 'D1')
   const [asc, , moon] = natal
   const now = Date.now()
   const maha = k.periods.find((p) => inPeriod(p, now))
-  const labels = {
-    D1: t('Lagna (D1)', 'लग्न (D1)'),
-    D9: t('Navamsha (D9)', 'नवांश (D9)'),
-    D10: t('Dashamsha (D10)', 'दशमांश (D10)'),
-    Moon: t('Moon chart', 'चन्द्र कुंडली'),
-  }
-  const closeLabel = t('Close', 'बंद करें')
-  const chartProps = { lang, rows, southern, active }
-  const diagramName = t('Kundli', 'जन्म कुंडली')
-  const boundaries = rows.filter((p) => nearBoundary(p.longitude, type === 'D10' ? 3 : 360 / 108))
   const summary = (
     <Highlights
       items={[
@@ -296,75 +164,24 @@ export function Astrology({
     />
   )
 
-  if (predictions)
+  const style = { southern, setSouthern }
+  const place = client.place!
+  const clientKey = [k.instant.getTime(), place.zone, place.latitude, place.longitude].join('/')
+  if (predictions) return <PredictionCharts key={clientKey} {...{ k, lang, place, style, summary }} />
+  if (gochar)
     return (
-      <>
-        {summary}
-        <AstrologyPredictions key={k.instant.getTime()} lang={lang} k={k} zone={client.place!.zone} />
-      </>
+      <Gochar key={clientKey} {...style} k={k} lang={lang} place={place} onBack={() => showGochar(false)} />
     )
   return (
     <>
       {summary}
-      <div className="reports">
-        <section className="panel chart-panel">
-          <div className="section-heading">
-            <h2>{diagramName}</h2>
-            <div className="chart-tools">
-              <div className="picker">
-                <select
-                  aria-label={t('Chart type', 'कुंडली का प्रकार')}
-                  value={type}
-                  onChange={(e) => setType(e.target.value as ChartType)}
-                >
-                  {Object.entries(labels).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown />
-              </div>
-              <button
-                className="icon-btn"
-                onClick={() => setExpand(true)}
-                aria-label={t('Expand chart', 'बड़ी कुंडली')}
-              >
-                <Maximize2 size={18} />
-              </button>
-            </div>
-          </div>
-          <Chart {...chartProps} />
-          <div className="chart-foot">
-            <div className="segmented">
-              <button aria-pressed={!southern} onClick={() => setSouthern(false)}>
-                {t('North Indian', 'उत्तर भारतीय')}
-              </button>
-              <button aria-pressed={southern} onClick={() => setSouthern(true)}>
-                {t('South Indian', 'दक्षिण भारतीय')}
-              </button>
-            </div>
-            <button className="text-btn" onClick={() => setHelp(true)}>
-              <CircleHelp size={16} />
-              {t('Chart key', 'संकेत')}
-            </button>
-          </div>
-          <p className="print-only">
-            {labels[type]} · {southern ? t('South Indian', 'दक्षिण भारतीय') : t('North Indian', 'उत्तर भारतीय')}
-          </p>
-        </section>
-        <Positions {...{ rows, lang, active, select, type }} />
-      </div>
-      {boundaries.length > 0 && (
-        <p className="caution">
-          <TriangleAlert size={17} />
-          {t(
-            'Verify placements within 0.02° of a sign or division boundary.',
-            'राशि या अंश सीमा के 0.02° के भीतर की स्थिति जाँचें।',
-          )}{' '}
-          {boundaries.map((p) => t(p.body)).join(', ')}
-        </p>
-      )}
+      <ChartReport
+        {...style}
+        rows={chart(k, type)}
+        lang={lang}
+        type={type}
+        choose={(next) => (next === 'Gochar' ? showGochar(true) : setType(next))}
+      />
       <div className="reports lower">
         <Panchang k={k} lang={lang} />
         <Dasha k={k} lang={lang} zone={client.place!.zone} now={now} />
@@ -384,47 +201,44 @@ export function Astrology({
         </p>
       </div>
       <NatalDetails key={k.instant.getTime()} client={client} rows={natal} lang={lang} />
-      {expand && (
-        <Modal title={labels[type]} closeLabel={closeLabel} wide onClose={() => setExpand(false)}>
-          <Chart {...chartProps} />
-        </Modal>
+    </>
+  )
+}
+
+// Keep the calendar mounted so returning from a passage preserves its period,
+// target, expanded date lists and the practitioner's place on the page.
+function PredictionCharts({
+  k,
+  lang,
+  place,
+  style,
+  summary,
+}: {
+  k: Kundli
+  lang: Lang
+  place: Place
+  style: ChartStyle
+  summary: ReactNode
+}) {
+  const [instant, preview] = useState<number>()
+  const trigger = useRef<HTMLElement | null>(null)
+  function view(ms: number) {
+    trigger.current = document.activeElement as HTMLElement
+    preview(ms)
+  }
+  function back() {
+    preview(undefined)
+    requestAnimationFrame(() => trigger.current?.focus())
+  }
+  return (
+    <>
+      {instant !== undefined && (
+        <Gochar {...style} k={k} lang={lang} place={place} initial={instant} onBack={back} />
       )}
-      {help && (
-        <Modal title={t('Chart key', 'संकेत')} closeLabel={closeLabel} onClose={() => setHelp(false)}>
-          <p>
-            {t(
-              'Numbers identify signs, from 1 for Aries through 12 for Pisces. R means retrograde. Select a planet in the table to highlight its house.',
-              'संख्या राशियों की है, मेष 1 से मीन 12 तक। R वक्री का संकेत है। भाव देखने के लिए तालिका में ग्रह चुनें।',
-            )}
-          </p>
-          <p>
-            {southern
-              ? t(
-                  'Signs run clockwise from Aries. Look for Asc to find the ascendant.',
-                  'मेष से राशियाँ घड़ी की दिशा में हैं। ल से लग्न पहचानें।',
-                )
-              : t(
-                  'House 1 is at the top centre. Count houses counterclockwise.',
-                  'पहला भाव ऊपर बीच में है। भाव वामावर्त गिनें।',
-                )}
-          </p>
-          <div className="key-list">
-            {rows.map((p) => (
-              <div key={p.body}>
-                <GrahaIcon body={p.body} />
-                <b>{glyphs[p.body][lang.hi ? 1 : 0]}</b>
-                {t(p.body)}
-              </div>
-            ))}
-          </div>
-          <p className="small-note">
-            {t(
-              'This reading uses 5th, 7th and 9th aspects for the lunar nodes. Degrees and Nakshatras always refer to birth longitudes.',
-              'राहु और केतु की दृष्टि 5, 7 और 9 मानी गई है। अंश और नक्षत्र जन्म के हैं।',
-            )}
-          </p>
-        </Modal>
-      )}
+      <div hidden={instant !== undefined} className="gc-calendar-host">
+        {instant === undefined && summary}
+        <AstrologyPredictions lang={lang} k={k} zone={place.zone} onGochar={view} />
+      </div>
     </>
   )
 }

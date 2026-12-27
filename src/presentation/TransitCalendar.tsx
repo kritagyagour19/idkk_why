@@ -5,10 +5,12 @@ import type { DashaWindow } from '../core/forecast'
 import { transitTargets, transitSchedule, type Span } from '../core/transits'
 import type { Lang } from '../data/terms'
 
-type Props = { k: Kundli; period: DashaWindow; zone: string; lang: Lang; show: boolean }
+type OpenChart = (instant: number) => void
+const middle = (w: Span) => (w.start + w.end) / 2
+type Props = { onGochar: OpenChart; k: Kundli; period: DashaWindow; zone: string; lang: Lang; show: boolean }
 const symbols = { Jupiter: CircleDot, Sun, Moon, Saturn: Orbit, overlap: Layers }
 
-export function TransitCalendar({ k, period, zone, lang, show }: Props) {
+export function TransitCalendar({ onGochar, k, period, zone, lang, show }: Props) {
   const { t, locale } = lang
   const [focus, setFocus] = useState('sign')
   const targets = transitTargets(k, period.lord)
@@ -64,6 +66,17 @@ export function TransitCalendar({ k, period, zone, lang, show }: Props) {
             {t('Approximate local times', 'अनुमानित स्थानीय समय')} · {zone}
           </p>
         </div>
+        <button
+          type="button"
+          className="secondary gc-cal-open"
+          onClick={() => {
+            const instant = Date.now()
+            onGochar(start <= instant && instant < end ? instant : middle(period))
+          }}
+        >
+          <Orbit size={16} />
+          {t('Gochar chart', 'गोचर कुंडली')}
+        </button>
         <label className="transit-picker">
           {t('Natal reference', 'जन्म कुंडली का आधार')}
           <span className="picker">
@@ -93,6 +106,12 @@ export function TransitCalendar({ k, period, zone, lang, show }: Props) {
         {count === 27 ? t('27 equal Nakshatras', '27 समान नक्षत्र') : t('Whole signs', 'पूर्ण राशि')} ·{' '}
         {t('Lahiri', 'लाहिड़ी')}
       </div>
+      <p className="gc-cal-note">
+        {t(
+          'Open Gochar at the midpoint of a passage. For multiple passages, choose All dates.',
+          'किसी अवधि के मध्य का गोचर खोलें। एक से अधिक अवधि के लिए सभी तिथियाँ चुनें।',
+        )}
+      </p>
       <div className="transit-axis" aria-hidden="true">
         <span>{date.format(start)}</span>
         <span>{date.format((start + end) / 2)}</span>
@@ -142,7 +161,20 @@ export function TransitCalendar({ k, period, zone, lang, show }: Props) {
                   : t('No passage in this period', 'इस अवधि में गोचर नहीं है')}
               </p>
             )}
-            {windows.length > 1 && <PassageList windows={windows} label={label} lang={lang} stamp={stamp} />}
+            {windows.length === 1 && (
+              <button
+                type="button"
+                className="text-btn passage-toggle"
+                aria-label={t('Gochar at midpoint', 'मध्य समय का गोचर') + ' · ' + label}
+                onClick={() => onGochar(middle(windows[0]))}
+              >
+                <Orbit size={15} />
+                {t('Gochar', 'गोचर')}
+              </button>
+            )}
+            {windows.length > 1 && (
+              <PassageList onGochar={onGochar} windows={windows} label={label} lang={lang} stamp={stamp} />
+            )}
           </section>
         )
       })}
@@ -151,11 +183,13 @@ export function TransitCalendar({ k, period, zone, lang, show }: Props) {
 }
 
 function PassageList({
+  onGochar,
   windows,
   label,
   lang: { t },
   stamp,
 }: {
+  onGochar: OpenChart
   windows: Span[]
   label: string
   lang: Lang
@@ -179,6 +213,18 @@ function PassageList({
             <time dateTime={new Date(w.start).toISOString()}>{stamp(w.start)}</time>
             <span> – </span>
             <time dateTime={new Date(w.end).toISOString()}>{stamp(w.end)}</time>
+            {open && (
+              <button
+                type="button"
+                className="text-btn gc-passage"
+                aria-label={
+                  t('Gochar at midpoint', 'मध्य समय का गोचर') + ' · ' + label + ' · ' + stamp(middle(w))
+                }
+                onClick={() => onGochar(middle(w))}
+              >
+                {t('Gochar', 'गोचर')}
+              </button>
+            )}
           </li>
         ))}
       </ol>

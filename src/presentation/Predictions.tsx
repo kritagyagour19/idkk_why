@@ -132,7 +132,17 @@ function ReadingReport({
   )
 }
 
-export function AstrologyPredictions({ k, lang, zone }: { k: Kundli; lang: Lang; zone: string }) {
+export function AstrologyPredictions({
+  k,
+  lang,
+  zone,
+  onGochar,
+}: {
+  k: Kundli
+  lang: Lang
+  zone: string
+  onGochar: (ms: number) => void
+}) {
   const { t, locale } = lang
   const topics = [
     ['overview', t('Overview', 'सारांश'), LayoutList],
@@ -214,7 +224,14 @@ export function AstrologyPredictions({ k, lang, zone }: { k: Kundli; lang: Lang;
         topic === 'transits'
           ? (show) =>
               selected ? (
-                <TransitCalendar k={k} period={selected} zone={zone} lang={lang} show={show} />
+                <TransitCalendar
+                  onGochar={onGochar}
+                  k={k}
+                  period={selected}
+                  zone={zone}
+                  lang={lang}
+                  show={show}
+                />
               ) : (
                 <p className="unavailable">{empty}</p>
               )

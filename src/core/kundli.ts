@@ -163,7 +163,11 @@ export function kundli(client: Client) {
 export type Kundli = ReturnType<typeof kundli>
 export function chart(k: Kundli, type: ChartType) {
   const root = signFor(k.positions[type === 'Moon' ? 2 : 0].longitude, type)
-  return k.positions.map((planet) => {
+  return placements(k.positions, root, type)
+}
+
+export function placements(positions: Kundli['positions'], root: number, type: ChartType = 'D1') {
+  return positions.map((planet) => {
     const sign = signFor(planet.longitude, type)
     return {
       ...planet,

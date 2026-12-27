@@ -60,14 +60,26 @@ interface Props {
   rows: Placement[]
   southern: boolean
   active?: string
+  reference?: number
 }
-export function Chart({ rows, lang, southern, active }: Props) {
+export function Chart({ rows, lang, southern, active, reference }: Props) {
   const { hi, t } = lang
-  const root = rows.find((p) => p.house === 1)!.sign
+  // Gochar can have an empty first house. Its reference is independent of the moving grahas.
+  const root = reference ?? rows.find((p) => p.house === 1)!.sign
   const selected = rows.find((p) => p.body === active)
-  const labels = rows
+  const placements = rows
     .map((p) => t(p.body) + ' · ' + t(rashis[p.sign]) + ' · ' + t('House', 'भाव') + ' ' + p.house)
     .join(', ')
+  const labels =
+    reference === undefined
+      ? placements
+      : t('Gochar chart', 'गोचर कुंडली') +
+        ' · ' +
+        t('House 1', 'पहला भाव') +
+        ' · ' +
+        t(rashis[reference]) +
+        ', ' +
+        placements
   return (
     <svg className="chart" role="img" aria-label={labels} viewBox="-7 -7 494 494">
       <rect x="-6" y="-6" width="492" height="492" rx="5" fill="#fffaf1" stroke="#ae6930" strokeWidth="1.6" />
@@ -124,7 +136,14 @@ export function Chart({ rows, lang, southern, active }: Props) {
             textAnchor="middle"
             dominantBaseline="central"
           >
-            <text y={start - 2} className="chart-sign" fontSize={lines > 2 ? 14 : 17}>
+            {reference !== undefined && i === 0 && (
+              <rect x="-15" y={start - 13} width="30" height="22" rx="7" fill="#5d378c" />
+            )}
+            <text
+              y={start - 2}
+              className={reference !== undefined && i === 0 ? 'gc-first' : 'chart-sign'}
+              fontSize={lines > 2 ? 14 : 17}
+            >
               {sign + 1}
             </text>
             {planets.map(({ body, retrograde }, j) => {

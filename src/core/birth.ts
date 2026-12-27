@@ -25,11 +25,11 @@ export class BirthIssue extends Error {
   }
 }
 
-export function calendarDate(iso: string) {
+export function calendarDate(iso: string, lastYear = 2099) {
   if (!/^\d{4}-\d\d-\d\d$/.test(iso)) throw new BirthIssue('invalidDate')
   try {
     const d = Temporal.PlainDate.from(iso)
-    if (d.year < 1900 || d.year > 2099) throw new Error()
+    if (d.year < 1900 || d.year > lastYear) throw new Error()
     return d
   } catch {
     throw new BirthIssue('invalidDate')
@@ -39,7 +39,7 @@ export function calendarDate(iso: string) {
 export function atBirth(client: Client) {
   const date = calendarDate(client.date)
   const { time, place } = client
-  if (!time || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time)) throw new BirthIssue('invalidTime')
+  if (!time) throw new BirthIssue('invalidTime')
   if (
     !place ||
     !place.name.trim() ||
@@ -49,17 +49,33 @@ export function atBirth(client: Client) {
     Math.abs(place.longitude) > 180
   )
     throw new BirthIssue('invalidPlace')
+  const { instant, offset } = resolveClock(date, time, place.zone, client.occurrence)
+  return { instant, offset, place }
+}
+
+// A consultation and a birth can each fall in a skipped or repeated hour.
+export function resolveClock(
+  date: Temporal.PlainDate,
+  time: string,
+  zoneName: string,
+  occurrence?: Client['occurrence'],
+) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time)) throw new BirthIssue('invalidTime')
   const local = date.toPlainDateTime(time)
-  const zone = place.zone.trim()
+  const zone = zoneName.trim()
   if (!zone || /^[+-]/.test(zone)) throw new BirthIssue('invalidZone')
   try {
     // Always test both sides of an offset transition. Never move a birth through a DST gap.
     const early = local.toZonedDateTime(zone, { disambiguation: 'earlier' })
     const late = local.toZonedDateTime(zone, { disambiguation: 'later' })
     if (!early.toPlainDateTime().equals(local)) throw new BirthIssue('gap')
-    if (!early.equals(late) && !client.occurrence) throw new BirthIssue('overlap')
-    const actual = client.occurrence === 'later' ? late : early
-    return { instant: new Date(actual.epochMilliseconds), offset: actual.offset, place }
+    if (!early.equals(late) && !occurrence) throw new BirthIssue('overlap')
+    const actual = occurrence === 'later' ? late : early
+    return {
+      instant: new Date(actual.epochMilliseconds),
+      offset: actual.offset,
+      repeated: !early.equals(late),
+    }
   } catch (e) {
     if (e instanceof BirthIssue) throw e
     throw new BirthIssue('invalidZone')

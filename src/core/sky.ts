@@ -9,7 +9,7 @@ import {
   SiderealTime,
   e_tilt,
 } from 'astronomy-engine'
-import { atBirth, type Client } from './birth.ts'
+import { atBirth, type Client, type Place } from './birth.ts'
 
 const radians = Math.PI / 180
 const bodies = [Body.Sun, Body.Moon, Body.Mars, Body.Mercury, Body.Jupiter, Body.Venus, Body.Saturn] as const
@@ -44,8 +44,8 @@ function ascendant(time: AstroTime, latitude: number, longitude: number, obliqui
   return wrap(Math.atan2(y, x) / radians + (east < 0 ? 180 : 0))
 }
 
-export function sky(client: Client) {
-  const { instant, offset, place } = atBirth(client)
+// The instant and observer determine the sky independently of any birth or Dasha.
+export function skyAt(instant: Date, place: Place) {
   const time = new AstroTime(instant)
   const tilt = e_tilt(time)
   const t = time.tt / 36525
@@ -57,6 +57,18 @@ export function sky(client: Client) {
     return { body: body as string, longitude: wrap(at(time) - ayanamsa), retrograde: speed < 0 }
   })
   const rahu = wrap(meanNode(t, tilt.dpsi) - ayanamsa)
+  const positions = [
+    { body: 'Lagna', longitude: asc, retrograde: false },
+    ...planets,
+    { body: 'Rahu', longitude: rahu, retrograde: true },
+    { body: 'Ketu', longitude: wrap(rahu + 180), retrograde: true },
+  ]
+  return { time, ayanamsa, positions }
+}
+
+export function sky(client: Client) {
+  const { instant, offset, place } = atBirth(client)
+  const { time, ayanamsa, positions } = skyAt(instant, place)
   const observer = new Observer(place.latitude, place.longitude, 0)
   const sunrise = SearchRiseSet(Body.Sun, observer, 1, time, -1.1)
   // The Vedic weekday runs from local sunrise. Do not substitute civil
@@ -67,11 +79,5 @@ export function sky(client: Client) {
         weekday: 'long',
       }).format(sunrise.date)
     : null
-  const positions = [
-    { body: 'Lagna', longitude: asc, retrograde: false },
-    ...planets,
-    { body: 'Rahu', longitude: rahu, retrograde: true },
-    { body: 'Ketu', longitude: wrap(rahu + 180), retrograde: true },
-  ]
   return { instant, offset, ayanamsa, vara, positions }
 }
