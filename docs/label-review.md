@@ -98,3 +98,13 @@ Manual review of visible English and Hindi labels across **Astrology** (Kundli, 
 | **Vastu (Layout / Measures)** | `Aaya and Vyaya` equation note (`VastuReport.tsx`) | English / Hindi | `“mod” means the remainder after division.` / `“mod” भाग देने पर बचा शेष है।` | `mod (remainder after division by 8)` / `शेष (8 से भाग देने पर बचा शेष)` | Translating `mod` inline avoids technical jargon on client-facing printouts. |
 | **Vastu (Layout / Industrial)** | Industrial room use (`data/industry.ts`) | Hindi | `स्क्रैप` (`Scrap`) | `स्क्रैप (रद्दी माल)` | Helpful plain Hindi gloss alongside the English loanword `स्क्रैप`. |
 | **Vastu (Shared)** | Profile `Sample` subtitle (`Vastu.tsx`) vs `New property` | English / Hindi | Sample shows `Ananya Sharma`; switching from Astrology sample pre-fills blank client | Keep `Ananya Sharma (Sample)` or keep `Sample` explicit | Clear as-is; avoids mixing birth records while clearly marking sample client data. |
+
+---
+
+## Vastu Phase 3 (Earth Pro, Plot & Site Tests, Remedies)
+
+| Screen | Location | Language | Current Wording | Suggested Wording | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Vastu (Layout · EarthTools)** | `Aaya and Vyaya` after irregular KML import (`VastuReport.tsx`, `EarthTools.tsx`) | English / Hindi | When importing an irregular polygon (`rectangularity < 0.90`), previously retained sample `size` (`40′ 6″ × 30′ = 1,280 sq ft`) beside `Surveyed Earth area` | Resolved in build: clears stale rectangular `size` (`autoSize` undefined for non-rectangular contours) so `Measurements` computes `Surveyed polygon` directly via `aayaFromArea` | Verified both code and printed PDF output (`8,157 sq ft → Aaya 5 / Vyaya 7`). |
+| **Vastu (Remedies)** | Topic lookup & cards (`RemediesView.tsx`, `data/remedies.ts`) | English / Hindi | Clear non-structural `Universal Oil`, `Stopper Oil`, `5-Element Bridge`, and **Parad / Mercury safety notice** | Clear as-is; verified full Devanagari coverage across cards, filters, 16-Zone table, 10 Oils, 45 Devta search, and 6 practical guides | Recommend adding a hairline spacer between `Hide remedies` (`उपाय छिपाएँ`) and `Residential` (`आवासीय`) at `360px` (`·` separator or subtle pill border). |
+| **Shared Header** | Language `<select>` (`App.tsx`) | Both | Custom chevron overlaps adjacent browser native triangle in Chromium (`हिन्दी ▼ ⌄`) | Apply `appearance: none` cleanly where stylized custom arrow is used | Minor cosmetic duplication noted during live QA (`app.css`). |

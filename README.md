@@ -31,9 +31,9 @@ The build goes into `dist/`. Serve it over local HTTP or HTTPS. Opening the HTML
 
 ## Vastu
 
-Choose **Vastu** to open the sample apartment. Start with **Upload plan** for a JPG, PNG or WebP floor plan, or **New property** for manual compass readings. Set the centre and north, mark the entrance and rooms, review locally detected room outlines and labels, and compare placement or element colours on the plan. The [Vastu guide](docs/VASTU.md) covers the sixteen zones, 32 entrance sectors, Aaya and Vyaya, and ambiguous rules.
+Choose **Vastu** to open the sample apartment. Start with **Upload plan** for a JPG, PNG or WebP floor plan, **Import KML / KMZ** to load a Google Earth Pro site boundary (`.kml` / `.kmz`) with true North alignment and **16-zone area bars**, or **New property** for manual compass readings. Set the centre, mark the entrance and rooms, review locally detected room outlines and labels, or export a **KML Chakra** overlay. The [Vastu guide](docs/VASTU.md) covers the sixteen zones, 32 entrance sectors, Aaya and Vyaya, Google Earth integration, site tests, and non-structural remedies.
 
-Use **45 Devtas** for the north-up mandala, **Plot** for outlines and corner changes, and **Industrial** to switch the same compass to factory uses. **Recommendations** brings the findings together for the current property.
+Use **45 Devtas** for the north-up mandala, **Plot & Site** for base plot shapes, corners, and traditional site/soil tests (**Bhumi Pariksha**, **Prishtha Bhumi**, **Dowsing / Geopathic Stress**, **Vithi Shoola**, **Basement**, and **Readiness** checklists), **Industrial** to switch the same compass to factory uses, and **Remedies** for 5-Element bridge balancing, metals, colors, **10 Essential Vastu Oils**, 45 Devta treatments, and topic guides. **Recommendations** brings findings together with a toggle to include or hide applied remedies before printing.
 
 **Properties** opens a separate, opt-in local property book. No birth details are required. Plan images stay in memory. Reattach the original image after reopening a property to see the overlay. Automatic analysis uses local room-boundary detection and embedded English/Hindi OCR. Confirm suggestions before adding them. Floor-plan OCR and room boundaries vary by scan quality, wall contrast and connected door openings.
 
@@ -53,7 +53,7 @@ Saved names and birth details use unencrypted local storage, accessible to anyon
 
 ## Methods and limitations
 
-Read the [calculation notes](docs/CALCULATIONS.md) for conventions, checks and accuracy limits. Settings are provisional until practitioner review. Verify borderline placements and Dasha dates independently. Review the assumptions behind the predictions with the practitioner. The app does not recommend remedies or calculate a guaranteed outcome.
+Read the [calculation notes](docs/CALCULATIONS.md) for conventions, checks and accuracy limits. Settings are provisional until practitioner review. Verify borderline placements and Dasha dates independently. Review the assumptions behind the predictions with the practitioner. Non-structural Vastu remedies and site checks reflect traditional practitioner conventions for discussion only; they do not guarantee outcomes, replace structural engineering, or authorize handling hazardous materials (liquid mercury poses severe health risks and must never be handled loose or placed near water sources).
 
 ## Team workflow
 

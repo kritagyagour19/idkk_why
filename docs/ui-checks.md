@@ -200,3 +200,33 @@ Exported and visually inspected A4 PDFs (`Page.printToPDF` with `preferCSSPageSi
 - **Location:** [src/main.tsx#L6-L10](src/main.tsx#L6-L10), `src/presentation/vastu.css`, `src/presentation/site.css`
 - **Observed behaviour:** `src/main.tsx` imports `print.css` before `predictions.css` and `vastu.css`, and `VastuStudy.tsx` imports `site.css` afterward. Equal-specificity `@media print` rules in `print.css` lose the cascade to `vastu.css` and `site.css`.
 - **Workaround & recommendation:** All Vastu print and grayscale overrides in `src/presentation/print.css` are scoped with `main .vastu ...` so they take precedence over `vastu.css` and `site.css`. Recommend moving `print.css` last in `src/main.tsx` and consolidating print rules cleanly.
+
+---
+
+## 7. Vastu Phase 3 Verification (`main` · Earth Pro, Site Tests & Non-Structural Remedies)
+
+Verified Google Earth Pro (`.kml` / `.kmz`), **Bhoomi Vibhajan 16-zone area bars**, **Plot & Site** tests, **Remedies**, and **Recommendations** across desktop, tablet, and mobile viewports in English and Hindi using fictional test fixtures (`fictional-ne-cut.kml`, `fictional-overlay.kmz`, `QA Synthetic Plot`).
+
+### 7.1 Functional & Persistence Checks
+
+| Area | Result | Verified Behaviour |
+| --- | --- | --- |
+| **KML / KMZ Import & Compass** | Pass | Imported courtyard NE-cut `.kml` (`8,157 sq ft`, perimeter `500 ft`, span `100 × 100 ft`, road frontage `0°`, `North 0°`), rendered inner hole polygon with `fill-rule="evenodd"`, displayed all `16` zone bars (`NE = 121 ft² · 1.5% Low`), applied inferred `NE Cut`, imported `2` pin placemarks (`NE Kitchen`, `East Main Entrance`), cleared stale sample L×W dimensions (`aayaFromArea(8157)` = `Aaya 5 / Vyaya 7`), loaded `.kmz` `GroundOverlay` without triggering floor-plan OCR, and downloaded valid KML 2.2 Chakra (`4,953` bytes). |
+| **Plot & Site Tests** | Pass | Recorded `Bhumi Pariksha` (`soilFill = less`), `Vithi Shoola` (`S_SW`), `Basement` (`S_W_SW`), `Dowsing` (`strong`), tri-state `Readiness` (`OK` / `Issue`), and toggled `Bhoomi Vibhajan` 4-ring guide; verified live `Site Test Evaluation Summary` findings. |
+| **Remedies & Recommendations** | Pass | Verified `9` live non-structural remedy cards (including `Universal Oil` on `NE Kitchen`), filter chips (`All`, `Rooms`, `Site & Soil`), all `4` reference accordions (16-Zone table, 10 Essential Oils, 45 Devta lookup searching `BR · Brahma`, 6 Practical Guides with Mercury safety notice), and **Hide remedies / Show remedies** toggle on `Recommendations`. |
+| **Save & Reopen Persistence** | Pass | Saved `QA Synthetic Plot` to `localStorage`, opened sample home, and reopened saved property with KML polygon, `16`-zone bars, `7/7` placements, and `SiteTests` restored cleanly. |
+
+### 7.2 Responsive & Bilingual Fit (`360px`, `390px`, `768px`, `1440px`, EN & HI)
+
+| Viewport | Overflow (`EN` & `HI`) | Tab Bar & Control Sizing |
+| --- | --- | --- |
+| `360 × 800` | `0px` (`0` overflowing elements) | `.site-tabs` wraps symmetrically `2 × 3` (`44px` height, `166px` width); `.st-tri button` `52 × 44px`; `.vs-touch` & `.st-chip` updated with `min-width: 44px; min-height: 44px;`. |
+| `390 × 844` | `0px` (`0` overflowing elements) | `.site-tabs` `2 × 3` (`44px` height, `176px` width); all test selects, chips, and remedy cards stack single-column cleanly. |
+| `768 × 1024` | `0px` (`0` overflowing elements) | All 6 `.site-tabs` fit on 1 row (`45px` EN / `45.2px` HI height); grid cards adapt in 2 columns cleanly. |
+| `1440 × 900` | `0px` (`0` overflowing elements) | Zero console or page errors; 6 tabs single row (`46px` EN / `45.8px` HI); crisp layout across all panels. |
+
+### 7.3 A4 Print & Grayscale PDF Verification (`Chrome CDP`)
+
+- Inspected A4 **Color** (`vastu_phase3_color.pdf`, 4 pages), **Hide remedies** (`vastu_phase3_no_remedies.pdf`), **Grayscale**, and **Geo + 16-Zone Area Bar Grayscale** (`vastu_geo_zonebars_gray.pdf`, 4 pages):
+  - **Page 1** of Geo report renders the courtyard NE-cut compass (`7/7` rooms) paired cleanly with the opted-in **16-Zone Area Bar** in pure B&W grayscale (`Low` / `Balanced` / `Extended` text pills + bordered bars).
+  - **Pages 2–4** paginate **Placement details**, **`Aaya and Vyaya`** (`Surveyed polygon = 8,157 sq ft`), **Recommendations**, and **Non-Structural Remedies** cleanly with `break-after: avoid` headings, unbroken cards (`break-inside: avoid`), zero blank pages, and high-contrast monochrome borders and pills.

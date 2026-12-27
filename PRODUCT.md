@@ -12,7 +12,7 @@ React and TypeScript. Mobile and desktop share one app.
 A professional astrologer conducting a consultation, working with one client at a time.
 
 ## Product purpose
-Create a Kundli and a numerology reading using one set of birth details. Keep the client context when moving between sections. Residential Vastu supports plan images, manual bearings and a separate property book. It can be used without birth details.
+Create a Kundli and a numerology reading using one set of birth details. Keep the client context when moving between sections. Residential and industrial Vastu support floor-plan images, manual compass bearings, browser-local Google Earth Pro `.kml`/`.kmz` site boundaries, site/soil testing, non-structural remedies, and a separate property book without birth details.
 
 ## Operating context
 Run calculations on the device. Keep personal examples, handouts and unreviewed rules outside the public repository. Separate astronomical positions from traditional interpretations. The working name and calculation conventions can change after practitioner review.

@@ -33,6 +33,27 @@ Images stay in memory. They are never uploaded or written to local storage. Room
 5. **Colour overlay** switches between placement results, activity-specific zone colours, the five element colours from the Element worksheet and off. Element colours use the sheet's first listed colour. The overlay follows saved room outlines. A point-based result remains available when no boundary was detected.
 6. **Recommendations** lists observations for review first, followed by mixed, unlisted and preferred entries. This order is a presentation choice. The app assigns no overall score. Confirm measurements after changing the plan, centre or north. Corner, gate and field observations are entered manually and stay fixed. Save and reopen through **Properties**. Print in the selected language.
 
+## Google Earth Pro integration (`.kml` / `.kmz`)
+
+- **Import `.kml` / `.kmz` (browser-local):** Unzip `.kmz` archives directly in the browser via ZIP Central Directory parsing and Web `DecompressionStream('deflate-raw')` (zero external API keys or uploads). Rotated `<GroundOverlay>` images are baked onto an offscreen canvas aligned north-up.
+- **WGS84 projection & metrics:** Project coordinates on a local WGS84 tangent plane around the bounding-box centroid in feet, subtracting `<innerBoundaryIs>` courtyard holes from area (`areaSqFt`) and centroid. Minimum-area Oriented Bounding Box (`obbWidthFt`, `obbHeightFt`) automatically fills rectangular `size` only when rectangularity `>= 0.90` and both sides are `<= 10,000 ft`.
+- **Concave shapes & corners:** Flags concave L/C/U polygons whose geometric centroid falls outside the solid boundary so the practitioner can adjust **Set centre** manually. A `3×3` normalized grid suggests advisory corner `Cut` / `Extension` / `West cut` states only when applied explicitly.
+- **16-Zone Area Bar (`Bhoomi Vibhajan`):** Clips outer polygon minus holes into the 16 equal `22.5°` compass wedges (`Sutherland–Hodgman`), highlighting balanced zones (`4.5%–8.5%`) vs low (`< 4.5%`) or extended (`> 8.5%`) zones. Disabled in print unless **"Include chart in print"** is checked.
+- **Export KML Chakra:** Generates a KML 2.2 overlay containing the plot boundary, Brahmasthan center, 16 zone rays + labels, and mapped room placemarks.
+
+## Site tests (`Plot & Site`)
+
+1. **Bhumi Pariksha:** Evaluates soil pit fill (`overflow`, `equal`, `less`), overnight water retention, water vortex rotation (`CW`, `still`, `CCW`), soil aroma, multi-select excavation finds (`clear`, `bricks`, `charcoal`, `bones`, `anthill`), and four-wick lamp stability.
+2. **7 Types of Bhumi & Bhoomi Vibhajan:** Records **Prishtha Bhumi** terrain slopes (`Kurma`, `Gaja`, `Daitya`, `Naga`), six traditional soil classifications, and summarizes the four concentric mandala rings (**Brahmasthan**, **Daivik**, **Manushya**, **Paisach**).
+3. **Geopathic Stress, Vithi Shoola & Basement:** Records dowsing L-rod findings, six observed stress indicators, nine road T-junction (`Vithi Shoola`) vectors distinguishing Shubh vs Ashubh hits, basement extents (`N/E/NE` vs `S/W/SW`), six external surrounding obstacles, and a five-item **Site Readiness** tri-state checklist.
+
+## Non-structural Vastu remedies (`Remedies` & `Recommendations`)
+
+- **5-Element cycle bridge logic:** Computes directional clashes across all `10` element pairs (`Water → Air → Fire → Earth → Space → Water`) and prescribes the mediating color, metal strip, and placement strategy instead of structural demolition.
+- **Zone, Devta & Essential Oil rules:** Covers all `16` zone profiles, all `45` Devta non-structural offerings (*Dhatu*, *Ratna*, *Vanaspati*, *Samagri*, *Symbol*), and **10 Essential Oils** (assigning **Universal Oil** beside burners in `NE/Center` kitchens and outside defective toilets, **Stopper Oil** for non-NE wrong kitchens/gates, **Toilet Oil**, **Opener + Booster** virtual entry triangles, **EMF Oil**, and **Bhumi Shuddhi Water**).
+- **Topic guides & safety:** Includes bilingual guides for **Mirrors**, **Curtains**, **Swastik/Mandne**, **Mandir & Yantra (`0°` North alignment)**, **Vastu Flags (`1 : 1.5`) & Usara**, and **Parad/Mercury** rules (explicitly warning against toxic bare liquid mercury and groundwater proximity).
+- **Print integration:** **Recommendations** includes a **Show remedies / Hide remedies** toggle to print either a concise defect report or include applied non-structural remedy cards cleanly across A4 portrait color and grayscale pages.
+
 ## Lesson references
 
 - The 81-pada figure comes from *12 Zones And Timing*, page 1. Field themes and examples draw on *45 Devta Pad* and the Devta and Entrance sheets. The two-letter keys in the inner grid are display abbreviations.

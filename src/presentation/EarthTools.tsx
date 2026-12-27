@@ -157,7 +157,7 @@ export function EarthTools({
         center: built.geo.geoOrigin,
         aspect: built.aspect,
         geo: built.geo,
-        size: built.autoSize ?? property.size,
+        size: built.autoSize,
       },
       imgUrl,
     )

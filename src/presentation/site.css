@@ -322,7 +322,8 @@
 
 .st-chip {
   min-height: 44px;
-  padding: 8px 12px;
+  min-width: 44px;
+  padding: 8px 14px;
   border-radius: 10px;
   border: 1px solid var(--edge);
   background: #fffdfb;
