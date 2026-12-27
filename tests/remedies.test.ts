@@ -85,38 +85,58 @@ describe('Task 4: Non-structural Vastu remedies dataset and engine', () => {
     }
     const swPlan = remediesFor(swHome, en)
     expect(swPlan.cards.some((c) => c.oils.some((o) => o.toLowerCase().includes('stopper oil')))).toBe(true)
+
+    const nHome: Property = {
+      ...newProperty('N Kitchen Test', 'N'),
+      rooms: [{ use: 'kitchen', name: 'North Kitchen', at: 0 }],
+    }
+    const nPlan = remediesFor(nHome, en)
+    expect(nPlan.cards.some((c) => c.oils.some((o) => o.toLowerCase().includes('stopper oil')))).toBe(true)
+
+    const centerKitchen: Property = {
+      ...newProperty('Center Kitchen', 'CK'),
+      plan: 'illustration',
+      rooms: [{ use: 'kitchen', name: 'Center Kitchen', at: { x: 0.5, y: 0.5 } }],
+    }
+    const ckPlan = remediesFor(centerKitchen, en)
+    expect(ckPlan.cards.some((c) => c.oils.some((o) => o.toLowerCase().includes('center oil')))).toBe(true)
+    expect(ckPlan.cards.some((c) => c.oils.some((o) => o.toLowerCase().includes('universal oil')))).toBe(true)
   })
 
-  it('generates Devta, Entrance, Industrial Temple, and SiteTest remedy cards in EN and HI', () => {
+  it('skips incompatible rooms, aligns Industrial temple to W/NE, deduplicates gates, and excludes readiness from oil remedies', () => {
     const prop: Property = {
       ...newProperty('Industrial + Site Remedy', 'C'),
       rooms: [
         { use: 'entrance', name: 'North-West Gate', at: 320 },
+        { use: 'bedroom', name: 'Unused Sample Bedroom', at: 225 },
         { use: 'temple', name: 'Factory Temple', at: 180 },
       ],
       site: {
         industrial: true,
         gate: ['W8', 'N1'],
         corners: { NE: 'cut', SW: 'extension' },
-        fields: { E3: 'toilet', BR: 'pillar' },
+        fields: { E3: 'toilet', BR: 'pillar', BH: 'wall' },
         tests: {
           vithiShoola: 'S_SW',
           basement: 'S_W_SW',
           dowsingStatus: 'strong',
           soilFill: 'less',
           surroundings: ['power_pylon'],
+          readiness: { titleDocsChecked: 'issue' },
         },
       },
     }
 
     const planEn = remediesFor(prop, en)
     const planHi = remediesFor(prop, hi)
-    const categories = new Set(planEn.cards.map((c) => c.category))
-    expect(categories.has('room')).toBe(true)
-    expect(categories.has('devta')).toBe(true)
-    expect(categories.has('site')).toBe(true)
-    expect(categories.has('entrance')).toBe(true)
-    expect(planEn.cards.some((c) => c.key.includes('temple') || c.title.toLowerCase().includes('temple'))).toBe(true)
+    expect(planEn.cards.some((c) => c.title.includes('Unused Sample Bedroom'))).toBe(false)
+    const templeCard = planEn.cards.find((c) => c.key.includes('temple'))
+    expect(templeCard).toBeDefined()
+    expect(templeCard!.summary).toContain('West')
+    expect(templeCard!.summary).toContain('NE')
+    expect(planEn.cards.filter((c) => c.category === 'entrance')).toHaveLength(1)
+    expect(planEn.cards.some((c) => c.key.includes('devta-BH'))).toBe(true)
+    expect(planEn.cards.some((c) => c.key.includes('readiness'))).toBe(false)
     expect(planEn.cards.some((c) => c.key.includes('vithi'))).toBe(true)
     expect(planEn.cards.some((c) => c.key.includes('basement'))).toBe(true)
     expect(planHi.cards.length).toBe(planEn.cards.length)

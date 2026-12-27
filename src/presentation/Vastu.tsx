@@ -235,6 +235,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
           // Old coordinates cannot be projected onto a different drawing.
           change({
             plan: 'local',
+            geo: undefined,
             aspect,
             center: { x: 0.5, y: 0.5 },
             north: 0,
@@ -384,6 +385,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
               {p.site?.industrial
                 ? t('Industrial Vastu', 'औद्योगिक वास्तु')
                 : t('Residential Vastu', 'आवासीय वास्तु')}
+              {p.plan === 'geo' ? ` · ${t('Earth Pro', 'अर्थ प्रो')}` : ''}
             </span>
             {p.client && (
               <span>
@@ -539,31 +541,49 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
           lang={lang}
           printZoneBars={printZoneBars}
           onTogglePrintZoneBars={setPrintZoneBars}
-          onImportGeo={(patch, overlayDataUrl) => {
+          onImportGeo={(patch, overlayDataUrl, docName) => {
             setImage(overlayDataUrl)
+            const freshName = docName?.trim() || t('Google Earth Plot', 'गूगल अर्थ भूखंड')
+            const baseRooms = example
+              ? [{ use: 'entrance' as const, name: '', at: null }]
+              : checks.map(({ room, bearing }) => ({
+                  ...room,
+                  outline: undefined,
+                  at: typeof room.at === 'object' ? bearing : room.at,
+                }))
             change({
               ...patch,
-              rooms: p.rooms.map((r) => ({ ...r, outline: undefined })),
+              ...(example ? { name: freshName, client: suggestedClient } : {}),
+              rooms: baseRooms,
             })
+            if (example) select(0)
           }}
           onApplyCorners={(corners, westCut) => {
             change({
               site: {
                 ...p.site,
                 corners: { ...p.site?.corners, ...corners },
-                westCut: westCut || p.site?.westCut,
+                ...(p.site?.industrial ? { westCut: westCut || p.site?.westCut } : {}),
               },
             })
             notify(t('Corner geometry updated under Plot & Site.', 'भूखंड व परीक्षण में कोने के दोष लागू किए गए।'))
           }}
-          onAddRooms={(added) => {
-            change({
-              rooms: [...p.rooms, ...added.map((a) => ({ use: a.use, name: a.name, at: a.at }))],
-            })
+          onImportPins={({ entrance, rooms }) => {
+            const nextRooms = [...p.rooms]
+            if (entrance) {
+              nextRooms[0] = {
+                use: 'entrance',
+                name: entrance.name,
+                at: entrance.at,
+              }
+            }
+            for (const added of rooms) {
+              nextRooms.push({ use: added.use, name: added.name, at: added.at })
+            }
+            change({ rooms: nextRooms })
           }}
           onClearGeo={detach}
           onNotice={notify}
-          onError={setError}
         />
         <section className="vs-print-report">
           <h2>{t('Placement details', 'स्थान का विवरण')}</h2>
@@ -571,7 +591,12 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
             <Finding key={i} item={item} lang={lang} index={i} print />
           ))}
         </section>
-        <Measurements lang={lang} size={p.size} geo={p.geo} edit={() => open('measure')} />
+        <Measurements
+          lang={lang}
+          size={p.size}
+          geo={p.plan === 'geo' ? p.geo : undefined}
+          edit={() => open('measure')}
+        />
       </VastuStudy>
       {p.note && (
         <section className="panel vs-note">

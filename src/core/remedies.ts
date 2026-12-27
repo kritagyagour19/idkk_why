@@ -185,6 +185,22 @@ const PROBLEM_LABELS: Record<string, TextPair> = {
   sewer: ['Sewer / Drain', 'सीवर / नाली'],
   heavy: ['Heavy Weight', 'अति भार'],
   bin: ['Dustbin / Waste', 'कूड़ेदान'],
+  wall: ['Solid Wall', 'ठोस दीवार'],
+  tank: ['Water Tank', 'जल टंकी'],
+  door: ['Door / Opening', 'द्वार'],
+  sleep: ['Sleeping', 'शयन'],
+  cut: ['Cut', 'कटाव'],
+  extension: ['Extension', 'विस्तार'],
+  water: ['Water Feature', 'जल तत्व'],
+  tools: ['Tools', 'औज़ार'],
+  sewing: ['Sewing Machine', 'सिलाई मशीन'],
+  mirror: ['Mirror', 'दर्पण'],
+  shoes: ['Shoe Rack', 'जूते की रैक'],
+  washer: ['Washing Machine', 'वॉशिंग मशीन'],
+  red: ['Red Colour', 'लाल रंग'],
+  blue: ['Blue Colour', 'नीला रंग'],
+  yellow: ['Yellow Colour', 'पीला रंग'],
+  black: ['Black Colour', 'काला रंग'],
 }
 
 function devtaCardTitle(id: string, obsList: string[], lang: Lang): string {
@@ -219,12 +235,40 @@ export function remediesFor(property: Property, lang: Lang): RemedyPlan {
   const checks = inspect(property)
   const industrial = Boolean(property.site?.industrial)
 
+  const hasIndustrialGate = industrial && Boolean(property.site?.gate?.length)
+
   // 1. Room & Activity Mismatches
   checks.forEach((chk, index) => {
+    if (chk.incompatible) return
     const r = chk.result
+
+    // Kitchen at Center / Brahmasthan (bearing === null while at !== null)
+    if (!r && chk.room.at !== null && chk.room.use === 'kitchen') {
+      const roomName = chk.room.name.trim() || pairText(activities.kitchen, lang)
+      cards.push({
+        key: `remedy-room-${index}-kitchen-center`,
+        category: 'room',
+        severity: 'review',
+        zoneCode: 'BR',
+        title: `${roomName} · BR (${t('Brahmasthan Center', 'ब्रह्मस्थान केंद्र')})`,
+        metalStrip: pairText(zoneRemedies.NE.metal, lang),
+        colorStrip: pairText(devtaRemedies.BR.color, lang),
+        oils: [
+          `${oilName('universal', lang)} (${t('floor near stove', 'चूल्हे के पास फर्श पर')})`,
+          `${oilName('center', lang)} (${t('outer kitchen perimeter facing center', 'रसोई के बाहरी केंद्र पक्ष पर')})`,
+          `${oilName('toilet', lang)} (${t('under kitchen sink', 'सिंक के नीचे')})`,
+        ],
+        summary: t(
+          'Kitchen encroaching the Brahmasthan center disturbs five-element equilibrium; keep the hob bright, apply Universal Oil beside the burner & Center Oil outside the wall toward Brahmasthan, and place Toilet Oil under the sink.',
+          'ब्रह्मस्थान में रसोई पाँच तत्वों का संतुलन प्रभावित करती है; चूल्हे के पास फर्श पर यूनिवर्सल ऑयल, केंद्र की दीवार पर सेंटर ऑयल व सिंक के नीचे टॉयलेट ऑयल लगाएँ।',
+        ),
+      })
+      return
+    }
     if (!r) return
-    const verdict = chk.incompatible ? 'review' : r.verdict
+    const verdict = r.verdict
     if (verdict !== 'review' && verdict !== 'mixed') return
+    if (hasIndustrialGate && chk.room.use === 'entrance') return
 
     const zr: ZoneRemedy | undefined = zoneRemedies[r.zone.code]
     const roomName = chk.room.name.trim() || pairText(activities[chk.room.use], lang)
@@ -238,27 +282,49 @@ export function remediesFor(property: Property, lang: Lang): RemedyPlan {
         `${oilName('universal', lang)} (${t('outside door threshold', 'द्वार के बाहर')})`,
       )
     } else if (chk.room.use === 'kitchen') {
-      const isWaterNE = ['NE', 'N', 'NNE'].includes(r.zone.code)
+      const isNE = r.zone.code === 'NE'
       oils.push(
-        isWaterNE
+        isNE
           ? `${oilName('universal', lang)} (${t('floor near stove', 'चूल्हे के पास फर्श पर')})`
           : `${oilName('stopper', lang)} (${t('floor near burner stance', 'चूल्हे के सामने फर्श पर')})`,
         `${oilName('toilet', lang)} (${t('under kitchen sink', 'सिंक के नीचे')})`,
       )
-    } else if (chk.room.use === 'entrance' || chk.room.use === 'inward' || chk.room.use === 'dispatch' || chk.room.use === 'rawDoor') {
-      oils.push(
-        `${oilName('stopper', lang)} (${t('threshold buffer', 'द्वार दोष शांति')})`,
-        `${oilName('opener', lang)} + ${oilName('booster', lang)} (${t('virtual entry in positive zone', 'शुभ ज़ोन में आभासी द्वार')})`,
-      )
+    } else if (
+      chk.room.use === 'entrance' ||
+      chk.room.use === 'inward' ||
+      chk.room.use === 'dispatch' ||
+      chk.room.use === 'rawDoor'
+    ) {
+      if (verdict === 'review') {
+        oils.push(
+          `${oilName('stopper', lang)} (${t('threshold buffer', 'द्वार दोष शांति')})`,
+          `${oilName('opener', lang)} + ${oilName('booster', lang)} (${t('virtual entry in positive zone', 'शुभ ज़ोन में आभासी द्वार')})`,
+        )
+      } else {
+        oils.push(`${oilName('dir_ne_water_air', lang)}`)
+      }
     } else {
       oils.push(
         `${oilName(zr?.element === 'water' || zr?.element === 'air' ? 'dir_ne_water_air' : 'dir_se_sw_w_nw', lang)}`,
       )
     }
 
-    const metalText = zr ? `${pairText(zr.metal, lang)} (${bridge?.bridgeMetal ?? pairText(zr.metal, lang)})` : bridge?.bridgeMetal
-    const colorText = zr ? `${t('Zone:', 'ज़ोन:')} ${pairText(zr.color, lang)} · ${t('Bridge:', 'सेतु:')} ${bridge?.bridgeColor ?? ''}` : bridge?.bridgeColor
-    const isGate = chk.room.use === 'entrance' || chk.room.use === 'inward' || chk.room.use === 'dispatch' || chk.room.use === 'rawDoor'
+    const metalText =
+      chk.room.use === 'toilet'
+        ? zr
+          ? pairText(zr.metal, lang)
+          : undefined
+        : zr
+          ? `${pairText(zr.metal, lang)} (${bridge?.bridgeMetal ?? pairText(zr.metal, lang)})`
+          : bridge?.bridgeMetal
+    const colorText = zr
+      ? `${t('Zone:', 'ज़ोन:')} ${pairText(zr.color, lang)} · ${t('Bridge:', 'सेतु:')} ${bridge?.bridgeColor ?? ''}`
+      : bridge?.bridgeColor
+    const isGate =
+      chk.room.use === 'entrance' ||
+      chk.room.use === 'inward' ||
+      chk.room.use === 'dispatch' ||
+      chk.room.use === 'rawDoor'
     const isFactoryTemple = industrial && (chk.room.use === 'temple' || chk.room.use === 'puja')
 
     cards.push({
@@ -274,8 +340,8 @@ export function remediesFor(property: Property, lang: Lang): RemedyPlan {
       oils,
       summary: isFactoryTemple
         ? t(
-            'Place the factory shrine strictly in NE/N/E, separate from raw storage or heavy vibration, with open left-right shoulder clearance and morning daylight.',
-            'कारखाने का मंदिर केवल ईशान, उत्तर या पूर्व में शोर व भारी गोदाम से दूर रखें और दोनों ओर संतुलित खुली जगह छोड़ें।',
+            'Place the factory temple primarily in West (preferred) or NE as an alternative per industrial guidelines, separated from raw storage and toilets with open left-right shoulder clearance.',
+            'औद्योगिक नियमों के अनुसार कारखाने का मंदिर मुख्यतः पश्चिम या विकल्प रूप में ईशान (NE) में शौचालय व कच्चे माल से अलग रखें और दोनों ओर खुली जगह छोड़ें।',
           )
         : (zr ? pairText(zr.action, lang) : '') +
           (bridge ? ` ${bridge.summary}` : ''),
@@ -349,20 +415,23 @@ export function remediesFor(property: Property, lang: Lang): RemedyPlan {
     })
   }
 
-  // 4. 45 Devta Defects
+  // 4. 45 Devta Defects (matched against each Devta's avoids + universal structural/water defects)
   const fields = property.site?.fields ?? {}
   for (const [id, rawObs] of Object.entries(fields)) {
     const obsList = Array.isArray(rawObs) ? rawObs : rawObs ? [rawObs] : []
+    const meta = devtas.find((d) => d.id === id)
+    const avoids = new Set<string>(meta?.avoids ?? [])
     const bad = obsList.filter(
       (o) =>
-        o === 'toilet' ||
-        o === 'pillar' ||
-        o === 'pit' ||
-        o === 'store' ||
-        o === 'kitchen' ||
-        o === 'sewer' ||
-        o === 'heavy' ||
-        o === 'bin',
+        o !== 'open' &&
+        (avoids.has(o) ||
+          o === 'toilet' ||
+          o === 'pillar' ||
+          o === 'pit' ||
+          o === 'sewer' ||
+          o === 'tank' ||
+          o === 'wall' ||
+          (id === 'BR' && o === 'kitchen')),
     )
     if (bad.length === 0) continue
     const dr = devtaRemedies[id]
@@ -370,8 +439,13 @@ export function remediesFor(property: Property, lang: Lang): RemedyPlan {
     cards.push(buildDevtaRemedyCard(id, dr, bad, lang))
   }
 
-  // 5. Site Tests Non-Structural Remedies (Vithi, Basement, Dowsing, Soil, Surroundings)
-  const testFindings = evaluateSiteTests(property.site?.tests, lang).filter((a) => a.status !== 'match')
+  // 5. Site Tests Non-Structural Remedies (physical/energetic defects only; exclude readiness checklist & neutral mixed ratings)
+  const NEUTRAL_EXCLUDED = new Set(['test-soil-fill', 'test-water-ret', 'test-water-spin', 'test-smell', 'test-soil-class', 'test-excavation'])
+  const testFindings = evaluateSiteTests(property.site?.tests, lang).filter((a) => {
+    if (a.key === 'test-readiness' || a.status === 'match') return false
+    if (a.status === 'mixed' && NEUTRAL_EXCLUDED.has(a.key)) return false
+    return true
+  })
   for (const tf of testFindings) {
     const oils: string[] = [oilName('bhumi_water', lang)]
     let extra = ''

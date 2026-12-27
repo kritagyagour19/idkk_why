@@ -447,7 +447,9 @@ export function VastuStudy({ children, ...props }: Props & { children: ReactNode
         className={
           'panel site-summary ' +
           (tab === 5 ? '' : 'site-hidden') +
-          (items.length || site.industrial || tab === 5 ? '' : ' vs-screen')
+          (items.length || site.industrial || (showRemedies && remedyCount > 0) || all.some((a) => a.status !== 'match') || tab === 5
+            ? ''
+            : ' vs-screen')
         }
       >
         <div className="vs-heading">

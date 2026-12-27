@@ -309,9 +309,90 @@ describe('Task 2: Google Earth Pro KML / KMZ parser, clipper and exporter', () =
     expect(xml).toContain('<kml')
     expect(xml).toContain('Main Gate')
     expect(xml).toContain(`${built.geo.lon.toFixed(6)},${built.geo.lat.toFixed(6)},0`)
-    expect(parseKml(xml).points.length).toBeGreaterThanOrEqual(18)
+    expect(xml).toContain('E1')
+    expect(xml).toContain('N8')
+    expect(parseKml(xml).points.length).toBeGreaterThanOrEqual(50)
 
-    // Bad ZIP fails cleanly
+    // Bad ZIP & encrypted ZIP fail cleanly
     await expect(unzipKmz(new Uint8Array([1, 2, 3, 4]).buffer)).rejects.toThrow()
+    const encZip = new Uint8Array(kmzBuf)
+    const encView = new DataView(encZip.buffer)
+    // Flip bit 0 on first CD header general purpose bit flag
+    for (let i = 0; i < encZip.length - 10; i++) {
+      if (encView.getUint32(i, true) === 0x02014b50) {
+        encView.setUint16(i + 8, encView.getUint16(i + 8, true) | 1, true)
+        break
+      }
+    }
+    await expect(unzipKmz(encZip.buffer)).rejects.toThrow(/encrypt/i)
+  })
+
+  it('handles rotated plot corners, shifted geo center, aligned Polygon+GroundOverlay, and non-geo rotated export', () => {
+    // 1. 22-deg rotated pure rectangle must NOT trigger false corner Cut
+    const rad = (22 * Math.PI) / 180
+    const rot = ([x, y]: [number, number]): [number, number] => [
+      x * Math.cos(rad) + y * Math.sin(rad),
+      -x * Math.sin(rad) + y * Math.cos(rad),
+    ]
+    const rectPts = (
+      [
+        [-50, -30],
+        [50, -30],
+        [50, 30],
+        [-50, 30],
+      ] as [number, number][]
+    ).map(rot)
+    const rotKml = `<kml><Document><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsText([
+      ...rectPts,
+      rectPts[0],
+    ])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`
+    const builtRect = buildGeoPlot(parseKml(rotKml))
+    expect(suggestCornersFromPolygon(builtRect.geo.boundary!, [], builtRect.geo.frameWidthFt, builtRect.geo.frameHeightFt).corners).toEqual({})
+
+    // 2. Non-geo local plan rotated north = 90° with room at drawing Top (Page Top -> True West = 270°)
+    const localProp = {
+      ...newProperty('Local Rotated', 'Client'),
+      plan: 'local' as const,
+      north: 90,
+      aspect: 1,
+      center: { x: 0.5, y: 0.5 },
+      rooms: [{ use: 'entrance' as const, name: 'West Door', at: { x: 0.5, y: 0.1 } }],
+    }
+    const localXml = exportKml(localProp, inspect(localProp), {
+      anchor: { lat: LAT0, lon: LON0 },
+      radiusM: 40,
+    })
+    const parsedLocal = parseKml(localXml)
+    const doorPin = parsedLocal.points.find((p) => p.name === 'West Door')
+    expect(doorPin).toBeDefined()
+    expect(doorPin!.lon).toBeLessThan(LON0 - 0.0001)
+    expect(Math.abs(doorPin!.lat - LAT0)).toBeLessThan(0.00005)
+
+    // 3. Union frame alignment when Polygon + wider GroundOverlay coexist
+    const comboKml = `<kml><Document>
+      <GroundOverlay><Icon><href>files/sat.png</href></Icon>
+        <LatLonBox><north>${feetToLatLon(0, 80)[1]}</north><south>${feetToLatLon(0, -80)[1]}</south><east>${feetToLatLon(80, 0)[0]}</east><west>${feetToLatLon(-80, 0)[0]}</west><rotation>0</rotation></LatLonBox>
+      </GroundOverlay>
+      <Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsText([
+        [-40, -40],
+        [40, -40],
+        [40, 40],
+        [-40, 40],
+        [-40, -40],
+      ])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+    </Document></kml>`
+    const combo = buildGeoPlot(parseKml(comboKml))
+    expect(combo.geo.frameWidthFt).toBeGreaterThan(155)
+    expect(combo.overlayFrame).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+    expect(combo.geo.boundary![0].x).toBeGreaterThan(0.2)
+
+    // 4. Reject degenerate zero-area polygon
+    const colinearKml = `<kml><Document><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsText([
+      [0, 0],
+      [10, 0],
+      [20, 0],
+      [0, 0],
+    ])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`
+    expect(() => buildGeoPlot(parseKml(colinearKml))).toThrow()
   })
 })

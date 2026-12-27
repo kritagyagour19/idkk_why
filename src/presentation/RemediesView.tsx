@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { remediesFor, type RemedyCard } from '../core/remedies'
 import type { Property } from '../core/vastu'
@@ -95,6 +96,9 @@ export function RemediesView({ property, lang, compact = false }: Props) {
                 <div>
                   {card.zoneCode && <span className="rem-zone-pill">{card.zoneCode}</span>}
                   <h4>{card.title}</h4>
+                  <span className="rem-card-note">
+                    {t('Non-structural traditional reference', 'बिना तोड़फोड़ पारंपरिक उपाय')}
+                  </span>
                 </div>
                 <Status lang={lang} status={card.severity} />
               </div>
@@ -133,8 +137,9 @@ export function RemediesView({ property, lang, compact = false }: Props) {
       {!compact && (
         <div className="rem-refs">
           <details className="panel rem-ref-box">
-            <summary className="vs-touch">
-              {t('16-Zone Remedies & Elements Reference', '16 ज़ोन उपाय, धातु व रंग तालिका')}
+            <summary className="rem-summary-toggle">
+              <span>{t('16-Zone Remedies & Elements Reference', '16 ज़ोन उपाय, धातु व रंग तालिका')}</span>
+              <ChevronRight className="rem-chev" size={16} aria-hidden="true" />
             </summary>
             <div className="rem-table-wrap">
               <table className="rem-table">
@@ -175,8 +180,9 @@ export function RemediesView({ property, lang, compact = false }: Props) {
           </details>
 
           <details className="panel rem-ref-box">
-            <summary className="vs-touch">
-              {t('10 Essential Vastu Oils Placement Guide', '10 वास्तु ऑयल लगाने की विधि')}
+            <summary className="rem-summary-toggle">
+              <span>{t('10 Essential Vastu Oils Placement Guide', '10 वास्तु ऑयल लगाने की विधि')}</span>
+              <ChevronRight className="rem-chev" size={16} aria-hidden="true" />
             </summary>
             <div className="rem-ref-grid">
               {essentialOils.map((oil) => (
@@ -197,8 +203,9 @@ export function RemediesView({ property, lang, compact = false }: Props) {
           </details>
 
           <details className="panel rem-ref-box">
-            <summary className="vs-touch">
-              {t('45 Devta Fields Treatment Lookup', '45 देवता पद उपचार संदर्भ')}
+            <summary className="rem-summary-toggle">
+              <span>{t('45 Devta Fields Treatment Lookup', '45 देवता पद उपचार संदर्भ')}</span>
+              <ChevronRight className="rem-chev" size={16} aria-hidden="true" />
             </summary>
             <div className="rem-devta-bar noprint">
               <input
@@ -231,8 +238,14 @@ export function RemediesView({ property, lang, compact = false }: Props) {
           </details>
 
           <details className="panel rem-ref-box">
-            <summary className="vs-touch">
-              {t('Practical Guides · Mirrors, Curtains, Symbols, Mandir, Parad & Flags', 'व्यावहारिक मार्गदर्शिका · दर्पण, पर्दे, चिन्ह, मंदिर, पारद व ध्वज')}
+            <summary className="rem-summary-toggle">
+              <span>
+                {t(
+                  'Practical Guides · Mirrors, Curtains, Symbols, Mandir, Parad & Flags',
+                  'व्यावहारिक मार्गदर्शिका · दर्पण, पर्दे, चिन्ह, मंदिर, पारद व ध्वज',
+                )}
+              </span>
+              <ChevronRight className="rem-chev" size={16} aria-hidden="true" />
             </summary>
             <div className="rem-guide-list">
               {remedyGuides.map((g) => (

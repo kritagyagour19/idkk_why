@@ -210,7 +210,8 @@ export function Measurements({
   lang: Lang
   edit: () => void
 }) {
-  const result = size ? aaya(size) : geo?.areaSqFt && geo.areaSqFt > 0 ? aayaFromArea(Math.round(geo.areaSqFt)) : undefined
+  const roundedGeoArea = geo?.areaSqFt ? Math.round(geo.areaSqFt) : 0
+  const result = size ? aaya(size) : roundedGeoArea > 0 ? aayaFromArea(roundedGeoArea) : undefined
   const label = t('Aaya and Vyaya', 'आय और व्यय')
   const format = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 5 })
   const length = (inches: number) => Math.floor(inches / 12) + '′ ' + (inches % 12) + '″'
@@ -221,7 +222,7 @@ export function Measurements({
       : result.aaya > result.vyaya
         ? t('Aaya is greater', 'आय अधिक है')
         : t('Vyaya is greater', 'व्यय अधिक है'))
-  const hasAny = !!(size || geo?.areaSqFt)
+  const hasAny = !!(size || roundedGeoArea > 0)
   return (
     <section className={'panel vs-measures' + (hasAny ? '' : ' vs-screen')}>
       <div className="vs-heading">

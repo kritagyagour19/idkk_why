@@ -1,4 +1,4 @@
-import { activities, zones } from '../data/vastu'
+import { activities, entries, zones } from '../data/vastu'
 import type {
   Dimensions,
   GeoPlot,
@@ -133,6 +133,10 @@ export async function unzipKmz(
     if (cursor + 46 > buf.length || view.getUint32(cursor, true) !== 0x02014b50) {
       throw new Error('Invalid KMZ central directory header')
     }
+    const flags = view.getUint16(cursor + 8, true)
+    if (flags & 1) {
+      throw new Error('Encrypted KMZ archives are not supported')
+    }
     const method = view.getUint16(cursor + 10, true)
     const compressedSize = view.getUint32(cursor + 20, true)
     const uncompressedSize = view.getUint32(cursor + 24, true)
@@ -140,6 +144,9 @@ export async function unzipKmz(
     const extraLen = view.getUint16(cursor + 30, true)
     const commentLen = view.getUint16(cursor + 32, true)
     const lfhOffset = view.getUint32(cursor + 42, true)
+    if (cursor + 46 + nameLen + extraLen + commentLen > buf.length) {
+      throw new Error('Invalid KMZ central directory entry length')
+    }
     const name = decoder.decode(buf.subarray(cursor + 46, cursor + 46 + nameLen))
     cursor += 46 + nameLen + extraLen + commentLen
 
@@ -228,7 +235,7 @@ function firstTagText(xml: string, tag: string): string | undefined {
   return match ? unescapeXml(match[1]) : undefined
 }
 
-function parseCoordinates(raw: string): LatLon[] {
+function parseCoordinates(raw: string, isRing = false): LatLon[] {
   const tokens = raw.trim().split(/\s+/)
   const out: LatLon[] = []
   for (const token of tokens) {
@@ -237,11 +244,11 @@ function parseCoordinates(raw: string): LatLon[] {
     if (parts.length < 2) continue
     const lon = Number(parts[0])
     const lat = Number(parts[1])
-    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
       out.push({ lat, lon })
     }
   }
-  if (out.length >= 2) {
+  if (isRing && out.length >= 2) {
     const first = out[0]
     const last = out[out.length - 1]
     if (Math.abs(first.lat - last.lat) < 1e-10 && Math.abs(first.lon - last.lon) < 1e-10) {
@@ -256,14 +263,14 @@ function parsePolygonBlock(polyXml: string, name: string): KmlPolygon | undefine
   if (!outerBlock) return undefined
   const outerCoordRaw = firstTagText(outerBlock, 'coordinates')
   if (!outerCoordRaw) return undefined
-  const outer = parseCoordinates(outerCoordRaw)
+  const outer = parseCoordinates(outerCoordRaw, true)
   if (outer.length < 3) return undefined
 
   const holes: LatLon[][] = []
   for (const innerBlock of extractBlocks(polyXml, 'innerBoundaryIs')) {
     const innerRaw = firstTagText(innerBlock, 'coordinates')
     if (!innerRaw) continue
-    const ring = parseCoordinates(innerRaw)
+    const ring = parseCoordinates(innerRaw, true)
     if (ring.length >= 3) holes.push(ring)
   }
   return { name, outer, holes }
@@ -271,9 +278,9 @@ function parsePolygonBlock(polyXml: string, name: string): KmlPolygon | undefine
 
 export function parseKml(xmlText: string): ParsedKml {
   const clean = xmlText.replace(/<!--[\s\S]*?-->/g, '')
-  const strippedGeo = clean
-    .replace(/<(?:[a-z0-9_-]+:)?(?:Placemark|Folder|GroundOverlay|Style|StyleMap)\b[\s\S]*?<\/(?:[a-z0-9_-]+:)?(?:Placemark|Folder|GroundOverlay|Style|StyleMap)>/gi, '')
-  const name = firstTagText(strippedGeo, 'name') || firstTagText(clean, 'name')
+  const docOpenMatch = /<(?:[a-z0-9_-]+:)?Document\b[^>]*>([\s\S]*)/i.exec(clean)
+  const docHead = (docOpenMatch ? docOpenMatch[1] : clean).split(/<(?:[a-z0-9_-]+:)?(?:Placemark|Folder|GroundOverlay)\b/i)[0]
+  const name = firstTagText(docHead, 'name') || firstTagText(clean, 'name')
 
   const polygons: KmlPolygon[] = []
   const lines: LatLon[][] = []
@@ -493,8 +500,8 @@ function framePointToLatLon(p: Point, geo: GeoPlot, extraRotateDeg = 0): LatLon 
   const dxFt = (p.x - geo.geoOrigin.x) * geo.frameWidthFt
   const dyFt = (geo.geoOrigin.y - p.y) * geo.frameHeightFt
   const rad = degToRad(extraRotateDeg)
-  const eastFt = dxFt * Math.cos(rad) + dyFt * Math.sin(rad)
-  const northFt = -dxFt * Math.sin(rad) + dyFt * Math.cos(rad)
+  const eastFt = dxFt * Math.cos(rad) - dyFt * Math.sin(rad)
+  const northFt = dxFt * Math.sin(rad) + dyFt * Math.cos(rad)
   return {
     lat: geo.lat + (northFt * FT_TO_M) / metersPerDegLat(geo.lat),
     lon: geo.lon + (eastFt * FT_TO_M) / metersPerDegLon(geo.lat),
@@ -510,20 +517,26 @@ export function buildGeoPlot(
   centroidOutside: boolean
   autoSize?: Dimensions
   obbAngleDeg?: number
+  overlayFrame?: { x: number; y: number; width: number; height: number }
 } {
   const idx = options?.polygonIndex ?? 0
   const selected = parsed.polygons[idx]
+  if (selected && (selected.outer.length > 5000 || selected.holes.some((h) => h.length > 5000))) {
+    throw new Error('Polygon exceeds 5,000 vertex limit')
+  }
 
   const seedPts: LatLon[] = []
   if (selected) {
     seedPts.push(...selected.outer)
     for (const h of selected.holes) seedPts.push(...h)
-  } else if (parsed.overlay) {
+  }
+  if (parsed.overlay) {
     seedPts.push(
       { lat: parsed.overlay.north, lon: parsed.overlay.west },
       { lat: parsed.overlay.south, lon: parsed.overlay.east },
     )
-  } else {
+  }
+  if (!selected && !parsed.overlay) {
     for (const l of parsed.lines) seedPts.push(...l)
     for (const p of parsed.points) seedPts.push({ lat: p.lat, lon: p.lon })
   }
@@ -544,54 +557,76 @@ export function buildGeoPlot(
     y: (pt.lat - refLat) * mLat * M_TO_FT,
   })
 
+  let ovBounds: { minX: number; maxX: number; minY: number; maxY: number } | undefined
+  if (parsed.overlay) {
+    const ov = parsed.overlay
+    const midPt = toFeet({ lat: (ov.north + ov.south) / 2, lon: (ov.east + ov.west) / 2 })
+    const halfW = ((ov.east - ov.west) * mLon * M_TO_FT) / 2
+    const halfH = ((ov.north - ov.south) * mLat * M_TO_FT) / 2
+    const rad = degToRad(-ov.rotation)
+    let oMinX = Infinity
+    let oMaxX = -Infinity
+    let oMinY = Infinity
+    let oMaxY = -Infinity
+    const corners: [number, number][] = [
+      [-halfW, -halfH],
+      [halfW, -halfH],
+      [halfW, halfH],
+      [-halfW, halfH],
+    ]
+    for (const [cx, cy] of corners) {
+      const rx = midPt.x + cx * Math.cos(rad) - cy * Math.sin(rad)
+      const ry = midPt.y + cx * Math.sin(rad) + cy * Math.cos(rad)
+      if (rx < oMinX) oMinX = rx
+      if (rx > oMaxX) oMaxX = rx
+      if (ry < oMinY) oMinY = ry
+      if (ry > oMaxY) oMaxY = ry
+    }
+    ovBounds = { minX: oMinX, maxX: oMaxX, minY: oMinY, maxY: oMaxY }
+  }
+
   if (!selected) {
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxY = -Infinity
-    if (parsed.overlay) {
-      const ov = parsed.overlay
-      const midLat = (ov.north + ov.south) / 2
-      const cLat = metersPerDegLat(midLat)
-      const cLon = metersPerDegLon(midLat)
-      const halfW = ((ov.east - ov.west) * cLon * M_TO_FT) / 2
-      const halfH = ((ov.north - ov.south) * cLat * M_TO_FT) / 2
-      const rad = degToRad(-ov.rotation)
-      const corners: [number, number][] = [
-        [-halfW, -halfH],
-        [halfW, -halfH],
-        [halfW, halfH],
-        [-halfW, halfH],
-      ]
-      for (const [cx, cy] of corners) {
-        const rx = cx * Math.cos(rad) - cy * Math.sin(rad)
-        const ry = cx * Math.sin(rad) + cy * Math.cos(rad)
-        if (rx < minX) minX = rx
-        if (rx > maxX) maxX = rx
-        if (ry < minY) minY = ry
-        if (ry > maxY) maxY = ry
-      }
-    } else {
-      for (const pt of seedPts.map(toFeet)) {
-        if (pt.x < minX) minX = pt.x
-        if (pt.x > maxX) maxX = pt.x
-        if (pt.y < minY) minY = pt.y
-        if (pt.y > maxY) maxY = pt.y
-      }
+    let minX = ovBounds ? ovBounds.minX : Infinity
+    let maxX = ovBounds ? ovBounds.maxX : -Infinity
+    let minY = ovBounds ? ovBounds.minY : Infinity
+    let maxY = ovBounds ? ovBounds.maxY : -Infinity
+    for (const pt of parsed.points.map((p) => toFeet({ lat: p.lat, lon: p.lon }))) {
+      if (pt.x < minX) minX = pt.x
+      if (pt.x > maxX) maxX = pt.x
+      if (pt.y < minY) minY = pt.y
+      if (pt.y > maxY) maxY = pt.y
+    }
+    if (!ovBounds) {
+      const padX = Math.max(40, (maxX - minX) * 0.2)
+      const padY = Math.max(40, (maxY - minY) * 0.2)
+      minX -= padX
+      maxX += padX
+      minY -= padY
+      maxY += padY
     }
     const frameWidthFt = Math.max(10, maxX - minX)
     const frameHeightFt = Math.max(10, maxY - minY)
+    const centerLat = refLat + (((minY + maxY) / 2) * FT_TO_M) / mLat
+    const centerLon = refLon + (((minX + maxX) / 2) * FT_TO_M) / mLon
+    const overlayFrame = ovBounds
+      ? {
+          x: (ovBounds.minX - minX) / frameWidthFt,
+          y: (maxY - ovBounds.maxY) / frameHeightFt,
+          width: (ovBounds.maxX - ovBounds.minX) / frameWidthFt,
+          height: (ovBounds.maxY - ovBounds.minY) / frameHeightFt,
+        }
+      : undefined
     const linesFt = parsed.lines.map((line) => line.map(toFeet))
-    const frontageDeg = frontageBearingFromLines(linesFt, { x: 0, y: 0 })
+    const frontageDeg = frontageBearingFromLines(linesFt, { x: (minX + maxX) / 2, y: (minY + maxY) / 2 })
     const geo: GeoPlot = {
-      lat: refLat,
-      lon: refLon,
+      lat: centerLat,
+      lon: centerLon,
       geoOrigin: { x: 0.5, y: 0.5 },
       frameWidthFt,
       frameHeightFt,
       frontageDeg,
     }
-    return { geo, aspect: frameWidthFt / frameHeightFt, centroidOutside: false }
+    return { geo, aspect: frameWidthFt / frameHeightFt, centroidOutside: false, overlayFrame }
   }
 
   const outerFt = selected.outer.map(toFeet)
@@ -611,15 +646,23 @@ export function buildGeoPlot(
     perimeterFt += ringPerimeter(h)
   }
   const areaSqFt = Math.max(0, netArea)
-  const centroidFt: Point =
-    areaSqFt > 1e-6 ? { x: sumX / areaSqFt, y: sumY / areaSqFt } : outerMetrics.centroid
+  if (areaSqFt <= 1) {
+    throw new Error('Selected KML polygon has zero area')
+  }
+  const centroidFt: Point = { x: sumX / areaSqFt, y: sumY / areaSqFt }
 
   const xs = outerFt.map((p) => p.x)
   const ys = outerFt.map((p) => p.y)
-  const minX = Math.min(...xs)
-  const maxX = Math.max(...xs)
-  const minY = Math.min(...ys)
-  const maxY = Math.max(...ys)
+  let minX = Math.min(...xs)
+  let maxX = Math.max(...xs)
+  let minY = Math.min(...ys)
+  let maxY = Math.max(...ys)
+  if (ovBounds) {
+    minX = Math.min(minX, ovBounds.minX)
+    maxX = Math.max(maxX, ovBounds.maxX)
+    minY = Math.min(minY, ovBounds.minY)
+    maxY = Math.max(maxY, ovBounds.maxY)
+  }
   const frameWidthFt = Math.max(1e-3, maxX - minX)
   const frameHeightFt = Math.max(1e-3, maxY - minY)
 
@@ -639,7 +682,7 @@ export function buildGeoPlot(
   const obbArea = obb.width * obb.height
   const rectangularity = obbArea > 1e-6 ? areaSqFt / obbArea : 0
   const autoSize: Dimensions | undefined =
-    rectangularity >= 0.9 &&
+    rectangularity >= 0.96 &&
     obb.width <= MAX_AUTO_SIZE_FT &&
     obb.height <= MAX_AUTO_SIZE_FT &&
     obb.width >= 1 &&
@@ -653,6 +696,15 @@ export function buildGeoPlot(
 
   const linesFt = parsed.lines.map((line) => line.map(toFeet))
   const frontageDeg = frontageBearingFromLines(linesFt, centroidFt)
+
+  const overlayFrame = ovBounds
+    ? {
+        x: (ovBounds.minX - minX) / frameWidthFt,
+        y: (maxY - ovBounds.maxY) / frameHeightFt,
+        width: (ovBounds.maxX - ovBounds.minX) / frameWidthFt,
+        height: (ovBounds.maxY - ovBounds.minY) / frameHeightFt,
+      }
+    : undefined
 
   const geo: GeoPlot = {
     lat: centroidLat,
@@ -675,6 +727,7 @@ export function buildGeoPlot(
     centroidOutside,
     autoSize,
     obbAngleDeg: obb.angleDeg,
+    overlayFrame,
   }
 }
 
@@ -771,6 +824,22 @@ export function zoneAreas(
   })
 }
 
+function dominantWallAngleRad(ring: Point[]): number {
+  let sumCos = 0
+  let sumSin = 0
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    if (len < 1e-6) continue
+    const theta = Math.atan2(b.y - a.y, b.x - a.x)
+    sumCos += len * Math.cos(4 * theta)
+    sumSin += len * Math.sin(4 * theta)
+  }
+  if (Math.hypot(sumCos, sumSin) < 1e-6) return 0
+  return Math.atan2(sumSin, sumCos) / 4
+}
+
 export function suggestCornersFromPolygon(
   boundary: Point[],
   holes: Point[][],
@@ -780,19 +849,42 @@ export function suggestCornersFromPolygon(
   const safeW = Math.max(1e-3, frameWidthFt)
   const safeH = Math.max(1e-3, frameHeightFt)
   const toFeet = (p: Point): Point => ({ x: p.x * safeW, y: (1 - p.y) * safeH })
-  const outerFt = boundary.map(toFeet)
-  const holesFt = holes.map((h) => h.map(toFeet))
+  const rawOuter = boundary.map(toFeet)
+  const rawHoles = holes.map((h) => h.map(toFeet))
+
+  const wallRad = dominantWallAngleRad(rawOuter)
+  const cos = Math.cos(-wallRad)
+  const sin = Math.sin(-wallRad)
+  const rotatePt = (p: Point): Point => ({
+    x: p.x * cos - p.y * sin,
+    y: p.x * sin + p.y * cos,
+  })
+  const rotOuter = rawOuter.map(rotatePt)
+  const rotHoles = rawHoles.map((h) => h.map(rotatePt))
+
+  const xs = rotOuter.map((p) => p.x)
+  const ys = rotOuter.map((p) => p.y)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+  const rotW = Math.max(1e-3, maxX - minX)
+  const rotH = Math.max(1e-3, maxY - minY)
+
+  const shiftPt = (p: Point): Point => ({ x: p.x - minX, y: p.y - minY })
+  const outerFt = rotOuter.map(shiftPt)
+  const holesFt = rotHoles.map((h) => h.map(shiftPt))
 
   // Fill ratio per 3x3 cell: row 0 = North (top, y in 2H/3..H), row 2 = South (0..H/3)
   const fill: number[][] = Array.from({ length: 3 }, () => [0, 0, 0])
-  const cellArea = (safeW / 3) * (safeH / 3)
+  const cellArea = (rotW / 3) * (rotH / 3)
 
   for (let r = 0; r < 3; r++) {
-    const yMax = ((3 - r) / 3) * safeH
-    const yMin = ((2 - r) / 3) * safeH
+    const yMax = ((3 - r) / 3) * rotH
+    const yMin = ((2 - r) / 3) * rotH
     for (let c = 0; c < 3; c++) {
-      const xMin = (c / 3) * safeW
-      const xMax = ((c + 1) / 3) * safeW
+      const xMin = (c / 3) * rotW
+      const xMax = ((c + 1) / 3) * rotW
       const box: Point[] = [
         { x: xMin, y: yMin },
         { x: xMax, y: yMin },
@@ -864,22 +956,40 @@ function formatRingCoords(pts: LatLon[]): string {
 export function exportKml(
   property: Property,
   checks: Inspection[],
-  options?: { radiusM?: number; docName?: string },
+  options?: { radiusM?: number; docName?: string; anchor?: LatLon },
 ): string {
-  const radiusM = options?.radiusM ?? 35
+  const radiusM = Math.max(5, options?.radiusM ?? 35)
   const isGeo = property.plan === 'geo' && property.geo != null
   const sizeLen = property.size?.length ?? 0
   const sizeWid = property.size?.width ?? 0
-  const geo: GeoPlot = property.geo ?? {
-    lat: 0,
-    lon: 0,
-    geoOrigin: { x: 0.5, y: 0.5 },
-    frameWidthFt: sizeLen > 0 ? sizeLen / 12 : radiusM * 2 * M_TO_FT,
-    frameHeightFt: sizeWid > 0 ? sizeWid / 12 : radiusM * 2 * M_TO_FT,
-  }
+  const defaultSpanFt = sizeLen > 0 ? sizeLen / 12 : radiusM * 2 * M_TO_FT
+  const safeAspect = property.aspect > 0 ? property.aspect : 1
+  const frameWidthFt =
+    isGeo && property.geo!.frameWidthFt > 0 ? property.geo!.frameWidthFt : defaultSpanFt
+  const frameHeightFt =
+    isGeo && property.geo!.frameHeightFt > 0
+      ? property.geo!.frameHeightFt
+      : sizeWid > 0
+        ? sizeWid / 12
+        : frameWidthFt / safeAspect
+
+  const anchor = options?.anchor ?? { lat: 0, lon: 0 }
+  const geo: GeoPlot =
+    isGeo && property.geo
+      ? { ...property.geo, frameWidthFt, frameHeightFt }
+      : {
+          lat: anchor.lat,
+          lon: anchor.lon,
+          geoOrigin: property.center ?? { x: 0.5, y: 0.5 },
+          frameWidthFt,
+          frameHeightFt,
+        }
+
   const extraRotateDeg = isGeo ? 0 : property.north
-  const centerPoint = property.plan === 'geo' && property.geo ? property.geo.geoOrigin : (property.center ?? { x: 0.5, y: 0.5 })
-  const originLatLon = framePointToLatLon(centerPoint, geo, extraRotateDeg)
+  const centerPoint = property.center ?? geo.geoOrigin
+  const originLatLon = isGeo
+    ? framePointToLatLon(centerPoint, geo, 0)
+    : anchor
   const docName = escapeXml(options?.docName ?? (property.name || 'Jyoti Vastu Chakra'))
 
   const mLat = metersPerDegLat(originLatLon.lat)
@@ -898,11 +1008,11 @@ export function exportKml(
     `<Document><name>${docName}</name>`,
   ]
 
-  if (property.geo?.boundary && property.geo.boundary.length >= 3) {
-    const outerLatLon = property.geo.boundary.map((p) => framePointToLatLon(p, geo, extraRotateDeg))
+  if (isGeo && property.geo?.boundary && property.geo.boundary.length >= 3) {
+    const outerLatLon = property.geo.boundary.map((p) => framePointToLatLon(p, geo, 0))
     const innerXml = (property.geo.holes ?? [])
       .map((h) => {
-        const ring = h.map((p) => framePointToLatLon(p, geo, extraRotateDeg))
+        const ring = h.map((p) => framePointToLatLon(p, geo, 0))
         return `<innerBoundaryIs><LinearRing><coordinates>${formatRingCoords(ring)}</coordinates></LinearRing></innerBoundaryIs>`
       })
       .join('')
@@ -914,7 +1024,12 @@ export function exportKml(
   lines.push(
     `<Placemark><name>Brahmasthan (Center)</name><Point><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
   )
+  const northEnd = polarLatLon(0, radiusM * 1.15)
+  lines.push(
+    `<Placemark><name>True North (0 deg)</name><LineString><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0 ${northEnd.lon.toFixed(6)},${northEnd.lat.toFixed(6)},0</coordinates></LineString><Point><coordinates>${northEnd.lon.toFixed(6)},${northEnd.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
+  )
 
+  lines.push('<Folder><name>16 Vastu Zones</name>')
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
     const centerDeg = i * 22.5
@@ -927,6 +1042,22 @@ export function exportKml(
         `<Point><coordinates>${labelPt.lon.toFixed(6)},${labelPt.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
     )
   }
+  lines.push('</Folder>')
+
+  lines.push('<Folder><name>32 Entrance Sectors</name>')
+  for (let i = 0; i < entries.length; i++) {
+    const ent = entries[i]
+    const startDeg = 45 + i * 11.25
+    const midDeg = startDeg + 5.625
+    const rayEnd = polarLatLon(startDeg, radiusM * 1.05)
+    const labelPt = polarLatLon(midDeg, radiusM * 0.94)
+    lines.push(
+      `<Placemark><name>${escapeXml(ent.code)}</name>` +
+        `<LineString><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0 ${rayEnd.lon.toFixed(6)},${rayEnd.lat.toFixed(6)},0</coordinates></LineString>` +
+        `<Point><coordinates>${labelPt.lon.toFixed(6)},${labelPt.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
+    )
+  }
+  lines.push('</Folder>')
 
   for (let i = 0; i < property.rooms.length; i++) {
     const room = property.rooms[i]
