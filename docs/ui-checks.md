@@ -230,3 +230,60 @@ Verified Google Earth Pro (`.kml` / `.kmz`), **Bhoomi Vibhajan 16-zone area bars
 - Inspected A4 **Color** (`vastu_phase3_color.pdf`, 4 pages), **Hide remedies** (`vastu_phase3_no_remedies.pdf`), **Grayscale**, and **Geo + 16-Zone Area Bar Grayscale** (`vastu_geo_zonebars_gray.pdf`, 4 pages):
   - **Page 1** of Geo report renders the courtyard NE-cut compass (`7/7` rooms) paired cleanly with the opted-in **16-Zone Area Bar** in pure B&W grayscale (`Low` / `Balanced` / `Extended` text pills + bordered bars).
   - **Pages 2–4** paginate **Placement details**, **`Aaya and Vyaya`** (`Surveyed polygon = 8,157 sq ft`), **Recommendations**, and **Non-Structural Remedies** cleanly with `break-after: avoid` headings, unbroken cards (`break-inside: avoid`), zero blank pages, and high-contrast monochrome borders and pills.
+
+---
+
+## 8. Vastu Phase 4 Verification (`antigravity/ui-support` merged with `origin/main` `259e596`)
+
+Verified **Floor Plan Editor**, **Automatic Brahmasthan & Building/Plot Boundaries**, **45 Devta Overlay**, **Room Coverage (%)**, responsive touch/keyboard flows, bilingual EN/HI labels, and A4 color/grayscale printing in Chromium & Chrome CDP (`npm run dev -- --port 5174`) using fictional data (`Garden apartment` sample, `Phase 4 Blank Test`, `synthetic-plan.png`).
+
+### 8.1 Editor, Boundaries, Overlays & Room Coverage Accuracy (`1440 × 900`, EN & HI)
+
+| Check | Expected | Observed Actual Behaviour & Values |
+| --- | --- | --- |
+| **Untouched Sample Percentages (`Room coverage`)** | Kitchen Brahma `3.3%` (`SE 43.6%`, `ESE 38.4%`), Bedroom Brahma `5.7%` | **Pass.** `2 · Kitchen`: **Brahmasthan 3.3%** (`SE 43.6% Preferred`, `ESE 38.4% Review`, `SSE 13.7% Preferred`, `E 4.3% Review`); `3 · Bedroom`: **Brahmasthan 5.7%** (`SW 37.6%`, `WSW 34%`, `W 14.4%`, `SSW 14%`). Expanded Kitchen listed all 12 intersecting Devta fields (`E7 14.7%` down to `BR 3.3%`). |
+| **Overlay & 45 Devtas Sync (`Colour overlay`)** | Highlighted `Brahmasthan` and interactive `45 Devtas` synced with tab | **Pass.** Switched `Colour overlay` to `Brahmasthan` and `45 Devta overlay`; clicking `E3` on SVG updated `Highlight Devta` select to `E3 · Jayant` and synced cleanly into `45 Devtas → On floor plan`. |
+| **Editor Drag, Corner Insert/Remove & Keyboard** | Mouse/pointer edits + keyboard `Arrow` (`Shift+Arrow`) nudges | **Pass.** Dragged Kitchen outline and `[data-vertex]` handle; inserted 5th vertex via `[data-edge]` handle and removed it with `Remove corner`; `ArrowRight` nudged `+0.45 px` and `Shift+ArrowRight` nudged `+4.55 px` (`tabIndex={0}` on corners). |
+| **Split, Merge, Rectangle, Polygon, Undo, Redo & Cancel** | Full drawing & history stack cleanly reversible | **Pass.** `Split` cut Kitchen into two rooms (`Undo` reverted, `Redo` restored); `Rectangle` & `Polygon` + `Finish outline` added new rooms; `Merge` joined overlapping/edge-sharing rooms; `Zoom` `200%–400%` + `Pan` toggle worked; `Cancel` discarded all test edits cleanly. *(Note: dragging across the room reliably triggers `Split`, whereas two clicks outside the room outline did not split.)* |
+| **Blank Property `11.1%` & Point-Only `No outline`** | Full-canvas outline `~11.1%` Brahma; bearing-only has no `%` | **Pass.** Full-canvas rectangle (snapping near canvas edge) reported **`11.5%`** Brahma coverage; added bearing-only `Bedroom` (`135° / SE`) rendered under `No outline · Bedroom` with no area percentage. |
+| **Building vs Plot, Manual Override, Reset & North `90°`** | Independent rectangles, resettable center, North `90°` rotates `N1–N8` right | **Pass.** Switched `Building` / `Full plot` independently (`Building · Diagonal intersection · 39.97%, 40.03%` vs `Full plot · 50%, 50%`); `Set centre` switched to `Manual centre · 55.15%, 55.12%` and `Use automatic centre` reset cleanly back to `39.97%, 40.03%`; setting `North 90°` moved `N1..N8` onto the right edge (`relX` `0.553–0.574`) under `45 Devtas → On floor plan`. |
+| **Synthetic Upload, Save & Reopen (`synthetic-plan.png`)** | Detected boundaries/edits persist across save/reopen | **Pass.** Uploaded `synthetic-plan.png`, confirmed 2 detected rooms (`Bedroom` `22.8%` / `Kitchen` `22.9%` Brahma), rotated `North 45°`, saved, switched to sample, reopened property, and verified outlines, percentages, midpoint, and north alignment restored cleanly. |
+
+### 8.2 Multi-Viewport & Keyboard / Touch Audit (`360px`, `390px`, `768px`, `1440px`, EN & HI)
+
+| Viewport | Overflow (`EN` & `HI`) | Phase 4 Control Measurements & Layout Notes |
+| --- | --- | --- |
+| `360 × 800` | `0px` (`0` clipped/overflowing elements) | All editor tool spans (`Select`/`चुनें` .. `Boundary`/`सीमा`) stay visible across 2 wrapped rows (`38 px` height); `Zoom out` / `Zoom in` measure `31 × 35 px`; `.jy-foot` `43 px`; `.jy-area-head` `45 px`; `.jy-board-switch` `38 px`. |
+| `390 × 844` | `0px` (`0` clipped/overflowing elements) | Clean stacking of inspector controls above canvas; `Zoom out` / `Zoom in` `31 × 35 px`; `.jy-toolbar button` `38 px`; `.jy-area-head` `45 px`. |
+| `768 × 1024` | `0px` (`0` clipped/overflowing elements) | 2-column inspector fits below canvas without scroll conflicts; `Zoom out` / `Zoom in` `37 × 34 px`; `Undo`/`Redo` `39 × 38 px`. |
+| `1440 × 900` | `0px` (`0` clipped/overflowing elements) | Full editor, `45 Devtas → On floor plan`, and `Room coverage` display without console/runtime errors in both EN & HI. |
+
+### 8.3 A4 Color & Grayscale Print Verification (`src/presentation/print.css`)
+
+- Verified A4 Color and simulated Grayscale PDFs (`p4_en_color_after.pdf`, `p4_en_gray_after.pdf`, `p4_hi_gray_after.pdf`, 3 pages each) with all `.jy-field-list` panels collapsed on screen (`expandedCount: 0`) and a 60-character custom room title (`South-East Culinary Sanctuary & Extended Pantry Workspace Suite`):
+  - **Collapsed Devta lists:** Print cleanly inside every room card with darkened ink and `#bdb4aa` borders on `#faf7f3` background.
+  - **Long room name wrapping:** Wraps cleanly across 2 lines in `Placements`, `Room coverage` (`Brahmasthan 3.3%` stays flush right), `Placement details`, and `Recommendations` without shifting status badges off-edge.
+  - **Grayscale contrast (`print.css` Phase 4 overrides):** Scoped `main .vastu .jy-*` rules keep `.jy-bar` framed (`1px solid #4a4054`) with white segment dividers, outline every `.jy-parts i` status swatch (`1px solid #3c3347`), prevent card splits (`break-inside: avoid` on `.jy-area`), and darken secondary brown/purple text so percentages (`SE 43.6% Preferred`) remain fully readable without colour.
+
+### 8.4 Phase 4 Bugs & Recommendations (Outside Assigned Files)
+
+#### Bug 16 — `FloorEditor` toolbar, zoom, and switch buttons fall below `44 × 44 px` on mobile/tablet
+- **Location:** `src/presentation/floor.css` (`lines 110–145`, `480–495`)
+- **Observed measurements:** `Zoom out` / `Zoom in` (`.jy-canvas-top button`) measure **`31 × 35 px`** at `360px`/`390px` (`37 × 34 px` at `768px`); `.jy-toolbar button` and `.jy-board-switch button` measure `38 px` height across viewports; `Undo`/`Redo` buttons measure `39 × 38 px` (`768`/`1440px`) and `40 × 38 px` (`360px` HI).
+- **Expected behaviour:** Raise mobile interactive hit targets inside `FloorEditor` and `45 Devtas` switcher to `min-height: 44px; min-width: 44px;`.
+
+#### Bug 17 — Switching selected room resets active `Merge` tool back to `Select`
+- **Location:** `src/presentation/FloorEditor.tsx` (`select()` resets `begin('edit')`)
+- **Steps to reproduce:** Open `Edit floor plan`, click `Merge`, then pick a different room from the `Selected room` dropdown.
+- **Expected behaviour:** Either keep `Merge` active when switching primary room or clarify that the dropdown above `Merge` switches the first target room before picking the merge partner.
+- **Actual behaviour:** Selecting a room resets `tool` back to `'edit'` (`Select`).
+
+#### Bug 18 — `.jy-bar` status colours flatten to nearly uniform mid-grey in pure B&W print
+- **Location:** `src/presentation/RoomCoverage.tsx`, `src/presentation/VastuOverlay.tsx` (`roomColors`)
+- **Observed behaviour:** In grayscale PDF (`p4_en_gray_after.pdf`), `#236c56` (`Preferred`), `#9c5217` (`Review`), `#855315` (`Mixed`), and `#666272` (`Not listed`) render at close luminance values inside `.jy-bar` and `.jy-parts i` swatches; readers rely on the adjacent text labels (`Preferred`, `Review`, `Mixed notes`, `Not listed`) rather than shade alone.
+- **Recommendation:** In a follow-up component/CSS pass, add distinct SVG/CSS hatch or luminance variation per verdict class in print alongside the high-contrast borders added in `print.css`.
+
+#### Bug 19 — Duplicate dropdown carets on top-right `Language` selector
+- **Location:** `src/App.tsx`, `src/presentation/app.css`
+- **Observed behaviour:** Native `<select>` arrow (`▼`) renders next to custom chevron (`⌄`) at all tested viewports (`360–1440px`).
+- **Expected behaviour:** Apply `appearance: none` where a custom icon arrow is drawn.

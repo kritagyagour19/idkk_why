@@ -85,3 +85,17 @@ Simple, plain-language definitions for terms used across the **Jyoti** workspace
 | **5-Element Bridge (`Pancha Mahabhuta` Cure)** | **पंचतत्व सेतु उपचार** | Using the creative cycle (`Water → Air → Fire → Earth → Space → Water`) to insert an intermediate color, metal strip, or object so a conflicting room-and-zone pair is balanced without structural demolition. |
 | **Vastu Essential Oils & Land Water** | **वास्तु ऑयल व भूमि शुद्धि जल** | Non-structural directional oil placements (`Direction`, `Center`, `Toilet`, `Universal`, `Stopper`, `Opener`, `Booster`, `EMF`) and perimeter foundation `Bhumi Shuddhi Water` channels used during construction or retrofit remediation. |
 | **Swastik, Mandir `0°`, Dhwaj & Usara** | **स्वास्तिक, मंदिर `0°`, ध्वज व उसारा** | Traditional subtle harmonizers including clean threshold Swastiks, `0°` north-aligned Yantras, `1 : 1.5` weighted corner flags (`Dhwaj` prioritizing `SW/S/W`), and downward surface clearing (`Usara`), alongside sealed **Parad** safety protocols. |
+
+---
+
+## Vastu Phase 4 (Floor Plan Editor, Boundaries & Room Coverage)
+
+| English | Hindi (हिन्दी) | Meaning |
+| --- | --- | --- |
+| **Boundary (`Building` / `Full plot`)** | **सीमा (`भवन` / `पूरा भूखंड`)** | Reference outer rectangle inside **Edit floor plan** (`Building` or `Full plot`), saved per scope so margin space is excluded when locating the automatic centre and clipping the 9×9 grid. |
+| **Automatic Centre (`Diagonal intersection`)** | **स्वचालित केंद्र (`विकर्णों का प्रतिच्छेद`)** | Geometric midpoint where the active reference rectangle's diagonals cross (`Use automatic centre` resets any manual **Set centre** override). |
+| **Room Coverage** | **कमरों का क्षेत्रफल वितरण** | Area-based percentage breakdown of an outlined room across the 16 directional zones and the 45 Devta fields (`polygon-clipping`), shown independently from the room's single point marker. |
+| **Brahmasthan Overlap (`%` & `<0.1%`)** | **ब्रह्मस्थान फैलाव (`%` व `<0.1%`)** | Percentage of an outlined room intersecting the central `3×3` (`9` of `81` padas) **Brahma** square (`11.1%` for a full-canvas unrotated room; `<0.1%` when a trace sliver overlaps); prompts a site check when flagged uses enter the centre. |
+| **Outside Boundary Share** | **सीमा के बाहर** | Portion of an outlined room extending beyond the active `Building` or `Full plot` reference rectangle. |
+| **Point Reading (`No outline`)** | **बिंदु जाँच (`सीमा नहीं बनी`)** | Single marked location or manual compass bearing; evaluates direction and entry sector without measuring floor area percentages. |
+| **Floor Plan Editor Tools (`Select`, `Rectangle`, `Polygon`, `Split`, `Merge`, `Snap`, `Pan`)** | **नक्शा संपादक उपकरण (`चुनें`, `आयत`, `बहुभुज`, `बाँटें`, `मिलाएँ`, `मिलान`, `खिसकाएँ`)** | Non-destructive drawing controls to reshape rooms, cut a polygon with a line (`Split`), join adjacent/overlapping shapes (`Merge`), snap vertices to corners/walls (`Snap`), and pan when zoomed in. |

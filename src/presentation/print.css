@@ -833,4 +833,70 @@
     border: 1px solid #bdb4aa;
     border-radius: 0;
   }
+
+  /* Vastu Phase 4 Room coverage & 45 Devta overlay print & grayscale legibility */
+  main .vastu .jy-areas {
+    border-color: #cfc7be;
+    border-radius: 0;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  main .vastu .jy-areas > .vs-heading {
+    background: #f8f7fa;
+    border-bottom: 1px solid #cfc7be;
+    break-after: avoid;
+  }
+  main .vastu .jy-centre {
+    background: #faf7f3;
+    border-bottom: 1px solid #d5c9ba;
+    break-after: avoid;
+  }
+  main .vastu .jy-centre p {
+    color: #2d231a;
+  }
+  main .vastu .jy-area {
+    border-top: 1px solid #dfd7ce;
+    break-inside: avoid;
+  }
+  main .vastu .jy-area-head {
+    align-items: flex-start;
+    gap: 8px;
+  }
+  main .vastu .jy-area-head strong,
+  main .vastu .vs-reading-title strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: #221833;
+  }
+  main .vastu .jy-area-head span {
+    color: #5c2d00;
+    font-weight: 650;
+    flex-shrink: 0;
+  }
+  main .vastu .jy-area-note,
+  main .vastu .jy-parts {
+    color: #2b2236;
+  }
+  main .vastu .jy-bar {
+    border: 1px solid #4a4054;
+  }
+  main .vastu .jy-bar span + span {
+    border-left: 1.5px solid #ffffff;
+  }
+  main .vastu .jy-parts i {
+    border: 1px solid #3c3347;
+  }
+  main .vastu .jy-field-list {
+    background: #faf7f3;
+    border: 1px solid #bdb4aa;
+    border-radius: 3px;
+    color: #221833;
+  }
+  main .vastu .jy-field-list strong {
+    color: #361d56;
+  }
+  main .vastu .jy-spatial strong,
+  main .vastu .jy-spatial span {
+    color: #221833;
+  }
 }
