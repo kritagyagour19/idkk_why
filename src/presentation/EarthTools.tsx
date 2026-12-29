@@ -1,10 +1,27 @@
-import { Compass, Download, MapPin, RotateCcw, TriangleAlert, Upload } from 'lucide-react'
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import {
+  ClipboardPaste,
+  Compass,
+  Download,
+  ExternalLink,
+  HelpCircle,
+  LocateFixed,
+  MapPin,
+  RotateCcw,
+  Sparkles,
+  TriangleAlert,
+  Upload,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import type { Place } from '../core/birth'
 import {
   buildGeoPlot,
   exportKml,
-  parseKml,
+  googleEarthWebUrl,
+  googleMapsUrl,
+  parseEarthDocument,
+  parseGeoLocation,
   projectLatLonToFrame,
+  sampleEarthPlotKml,
   suggestCornersFromPolygon,
   unzipKmz,
   zoneAreas,
@@ -12,6 +29,7 @@ import {
   type KmlOverlay,
   type ParsedKml,
 } from '../core/kml'
+import { findPlaces, loadPlaces } from '../core/places'
 import { labelUse } from '../core/plan'
 import type { Inspection, Point, Property } from '../core/vastu'
 import type { Lang } from '../data/terms'
@@ -123,6 +141,16 @@ async function bakeOverlayImage(
   }
 }
 
+function validLatLonPair(latStr: string, lonStr: string): { lat: number; lon: number } | null {
+  if (!latStr.trim() || !lonStr.trim()) return null
+  const lat = Number(latStr.trim())
+  const lon = Number(lonStr.trim())
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    return null
+  }
+  return { lat, lon }
+}
+
 export function EarthTools({
   property,
   checks,
@@ -143,8 +171,14 @@ export function EarthTools({
   const [centroidOutside, setCentroidOutside] = useState(false)
   const [pins, setPins] = useState<PendingPin[]>([])
   const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [importError, setImportError] = useState('')
+  const [showPasteBox, setShowPasteBox] = useState(false)
+  const [pasteText, setPasteText] = useState('')
   const [showExportForm, setShowExportForm] = useState(false)
+  const [locateQuery, setLocateQuery] = useState('')
+  const [placeHits, setPlaceHits] = useState<Place[]>([])
+  const [gpsBusy, setGpsBusy] = useState(false)
   const [exportLat, setExportLat] = useState('')
   const [exportLon, setExportLon] = useState('')
   const [exportRadius, setExportRadius] = useState('35')
@@ -152,6 +186,36 @@ export function EarthTools({
   const industrial = Boolean(property.site?.industrial)
   const isGeo = property.plan === 'geo' && !!property.geo
   const geo = isGeo ? property.geo : undefined
+
+  useEffect(() => {
+    const q = locateQuery.trim()
+    if (!showExportForm || isGeo || q.length < 2) {
+      setPlaceHits([])
+      return
+    }
+    const direct = parseGeoLocation(q)
+    if (direct) {
+      setExportLat(direct.lat.toFixed(6))
+      setExportLon(direct.lon.toFixed(6))
+      setPlaceHits([])
+      setImportError('')
+      return
+    }
+    let ignore = false
+    const timer = setTimeout(() => {
+      loadPlaces()
+        .then((entries) => {
+          if (!ignore) setPlaceHits(findPlaces(entries, q).slice(0, 6))
+        })
+        .catch(() => {
+          if (!ignore) setPlaceHits([])
+        })
+    }, 120)
+    return () => {
+      ignore = true
+      clearTimeout(timer)
+    }
+  }, [locateQuery, showExportForm, isGeo])
 
   const areas = useMemo(() => {
     if (!geo?.boundary || geo.boundary.length < 3) return []
@@ -213,25 +277,36 @@ export function EarthTools({
     setPins(mappedPins)
   }
 
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  async function loadParsedDocument(
+    doc: ParsedKml,
+    asset: { bytes: Uint8Array; mime: string } | null,
+    noticeMsg: string,
+  ) {
+    setParsed(doc)
+    setPolyIndex(0)
+    setRawOverlayBytes(asset)
+    await applyParsedSelection(doc, 0, asset)
+    setShowExportForm(false)
+    setShowPasteBox(false)
+    onNotice(noticeMsg)
+  }
+
+  async function loadEarthFile(file: File) {
     setBusy(true)
     setImportError('')
     try {
-      let kmlText = ''
+      let text = ''
       let images = new Map<string, Uint8Array>()
 
       if (file.name.toLowerCase().endsWith('.kmz')) {
         const res = await unzipKmz(await file.arrayBuffer())
-        kmlText = res.kmlText
+        text = res.kmlText
         images = res.images
       } else {
-        kmlText = await file.text()
+        text = await file.text()
       }
 
-      const doc = parseKml(kmlText)
+      const doc = parseEarthDocument(text)
       let asset: { bytes: Uint8Array; mime: string } | null = null
       if (doc.overlay?.href && images.size > 0) {
         const key =
@@ -242,21 +317,133 @@ export function EarthTools({
         }
       }
 
-      setParsed(doc)
-      setPolyIndex(0)
-      setRawOverlayBytes(asset)
-      await applyParsedSelection(doc, 0, asset)
-      onNotice(
+      await loadParsedDocument(
+        doc,
+        asset,
         t(
           'Google Earth boundary loaded locally with true North alignment.',
           'गूगल अर्थ सीमा इस डिवाइस पर सही उत्तर दिशा के साथ लोड हो गई।',
         ),
       )
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : t('Could not read KML/KMZ file.', 'KML/KMZ फ़ाइल पढ़ी नहीं जा सकी।'))
+      setImportError(
+        err instanceof Error
+          ? err.message
+          : t('Could not read KML, KMZ, or GeoJSON file.', 'KML, KMZ या GeoJSON फ़ाइल पढ़ी नहीं जा सकी।'),
+      )
     } finally {
       setBusy(false)
     }
+  }
+
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    await loadEarthFile(file)
+  }
+
+  async function handleDrop(e: DragEvent<HTMLElement>) {
+    e.preventDefault()
+    setDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (!file) return
+    await loadEarthFile(file)
+  }
+
+  async function handleSampleLoad() {
+    setBusy(true)
+    setImportError('')
+    try {
+      const doc = parseEarthDocument(sampleEarthPlotKml())
+      await loadParsedDocument(
+        doc,
+        null,
+        t(
+          'Sample plot loaded. Check the 16-zone bars, corner pins, or export its KML Chakra.',
+          'नमूना भूखंड लोड हो गया। अब 16-ज़ोन ग्राफ़, पिन या KML चक्र निर्यात देख सकते हैं।',
+        ),
+      )
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : t('Could not load sample plot.', 'नमूना भूखंड लोड नहीं हो सका।'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handlePasteSubmit() {
+    const trimmed = pasteText.trim()
+    if (!trimmed) {
+      setImportError(t('Paste KML XML, GeoJSON, or a Google Maps/Earth link first.', 'पहले KML, GeoJSON या गूगल मैप्स/अर्थ लिंक पेस्ट करें।'))
+      return
+    }
+    setImportError('')
+
+    const coords = parseGeoLocation(trimmed)
+    if (coords && !trimmed.startsWith('<') && !trimmed.startsWith('{')) {
+      setExportLat(coords.lat.toFixed(6))
+      setExportLon(coords.lon.toFixed(6))
+      setLocateQuery(trimmed)
+      setShowPasteBox(false)
+      if (!isGeo) setShowExportForm(true)
+      onNotice(
+        t(
+          `Site coordinates set (${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°). Download KML or open Google Earth Web.`,
+          `स्थान के निर्देशांक भर गए (${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°)। अब KML डाउनलोड करें या गूगल अर्थ खोलें।`,
+        ),
+      )
+      return
+    }
+
+    setBusy(true)
+    try {
+      const doc = parseEarthDocument(trimmed)
+      await loadParsedDocument(
+        doc,
+        null,
+        t(
+          'Pasted plot loaded locally with true North alignment.',
+          'पेस्ट किया गया भूखंड सही उत्तर दिशा के साथ लोड हो गया।',
+        ),
+      )
+      setPasteText('')
+    } catch (err) {
+      setImportError(
+        err instanceof Error
+          ? err.message
+          : t('Could not read pasted KML, GeoJSON, or coordinates.', 'पेस्ट किया गया KML, GeoJSON या निर्देशांक पढ़ा नहीं जा सका।'),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function handleUseGps() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setImportError(t('GPS location is unavailable in this browser.', 'इस ब्राउज़र में GPS स्थान उपलब्ध नहीं है।'))
+      return
+    }
+    setGpsBusy(true)
+    setImportError('')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setExportLat(pos.coords.latitude.toFixed(6))
+        setExportLon(pos.coords.longitude.toFixed(6))
+        setPlaceHits([])
+        setGpsBusy(false)
+        onNotice(t('Current GPS coordinates filled.', 'वर्तमान GPS निर्देशांक भर दिए गए।'))
+      },
+      () => {
+        setGpsBusy(false)
+        setImportError(
+          t(
+            'Could not access location permission. Paste a Google Maps link or search a city instead.',
+            'स्थान की अनुमति नहीं मिली। कृपया गूगल मैप्स लिंक पेस्ट करें या शहर चुनें।',
+          ),
+        )
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
   }
 
   function triggerDownload(xml: string) {
@@ -283,14 +470,13 @@ export function EarthTools({
   }
 
   function handleAnchorExport() {
-    const lat = Number(exportLat.trim())
-    const lon = Number(exportLon.trim())
+    const anchor = validLatLonPair(exportLat, exportLon)
     const rad = Number(exportRadius.trim() || '35')
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    if (!anchor) {
       setImportError(
         t(
-          'Enter valid decimal Latitude (-90 to 90) and Longitude (-180 to 180) for the site center before exporting KML.',
-          'KML निर्यात से पहले केंद्र के मान्य अक्षांश (-90 से 90) व देशांतर (-180 से 180) भरें।',
+          'Search a city, paste a Google Maps/Earth link, or enter valid Latitude and Longitude first.',
+          'पहले शहर खोजें, गूगल मैप्स/अर्थ लिंक पेस्ट करें, या मान्य अक्षांश-देशांतर भरें।',
         ),
       )
       return
@@ -300,8 +486,7 @@ export function EarthTools({
       return
     }
     setImportError('')
-    setShowExportForm(false)
-    triggerDownload(exportKml(property, checks, { anchor: { lat, lon }, radiusM: rad }))
+    triggerDownload(exportKml(property, checks, { anchor, radiusM: rad }))
   }
 
   function importCheckedPins() {
@@ -322,20 +507,40 @@ export function EarthTools({
   const nonEntranceActivities = (Object.keys(activities) as Activity[]).filter(
     (k): k is Exclude<Activity, 'entrance'> => k !== 'entrance',
   )
+  const anchorPair = validLatLonPair(exportLat, exportLon)
+  const activeCoords = geo ? { lat: geo.lat, lon: geo.lon } : anchorPair
+  const radiusNum = Math.min(1000, Math.max(10, Number(exportRadius) || 35))
 
   return (
     <>
-      <section className="earth-panel noprint" aria-label={t('Google Earth Pro Tools', 'गूगल अर्थ प्रो उपकरण')}>
+      <section
+        className={dragging ? 'earth-panel earth-dragging noprint' : 'earth-panel noprint'}
+        aria-label={t('Google Earth Pro Tools', 'गूगल अर्थ प्रो उपकरण')}
+        onDragEnter={(e) => {
+          e.preventDefault()
+          setDragging(true)
+        }}
+        onDragOver={(e) => {
+          e.preventDefault()
+          if (!dragging) setDragging(true)
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setDragging(false)
+          }
+        }}
+        onDrop={(e) => void handleDrop(e)}
+      >
         <div className="earth-head">
           <div>
             <h4>
               <Compass size={16} />
-              {t('Google Earth Pro (.kml / .kmz)', 'गूगल अर्थ प्रो (.kml / .kmz)')}
+              {t('Google Earth Pro (.kml / .kmz / .geojson)', 'गूगल अर्थ प्रो (.kml / .kmz / .geojson)')}
             </h4>
             <p className="small-note">
               {t(
-                'Import a Google Earth plot boundary for true North degree, area, and 16-zone bars, or export a KML Vastu Chakra.',
-                'सही उत्तर डिग्री, क्षेत्रफल और 16-ज़ोन विश्लेषण के लिए गूगल अर्थ सीमा लोड करें या KML वास्तु चक्र निर्यात करें।',
+                'Drop or choose a Google Earth file for automatic true North (0°), dimensions & 16-zone bars, or export your Vastu Chakra back to Earth.',
+                'सही उत्तर (0°), नाप और 16-ज़ोन विश्लेषण के लिए गूगल अर्थ फ़ाइल यहाँ छोड़ें या चुनें, अथवा अपना वास्तु चक्र KML निर्यात करें।',
               )}
             </p>
           </div>
@@ -343,7 +548,7 @@ export function EarthTools({
             <input
               ref={inputRef}
               type="file"
-              accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"
+              accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json"
               hidden
               onChange={(e) => void handleFileChange(e)}
             />
@@ -359,12 +564,44 @@ export function EarthTools({
             <button
               type="button"
               className="secondary vs-touch"
+              aria-expanded={showPasteBox}
+              onClick={() => {
+                setImportError('')
+                setShowPasteBox((v) => !v)
+              }}
+            >
+              <ClipboardPaste size={16} />
+              {t('Paste KML / Link', 'KML / लिंक पेस्ट करें')}
+            </button>
+            {!isGeo && (
+              <button
+                type="button"
+                className="secondary vs-touch"
+                disabled={busy}
+                onClick={() => void handleSampleLoad()}
+              >
+                <Sparkles size={16} />
+                {t('Try sample plot', 'नमूना भूखंड देखें')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary vs-touch"
               aria-expanded={!isGeo ? showExportForm : undefined}
               onClick={handleExportClick}
             >
               <Download size={16} />
               {t('Export KML Chakra', 'KML चक्र निर्यात')}
             </button>
+            <a
+              className="secondary vs-touch earth-link-btn"
+              href={activeCoords ? googleEarthWebUrl(activeCoords.lat, activeCoords.lon, radiusNum) : 'https://earth.google.com/web/'}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink size={16} />
+              {activeCoords ? t('Open in Earth Web', 'अर्थ वेब में खोलें') : t('Google Earth Web', 'गूगल अर्थ वेब')}
+            </a>
             {isGeo && (
               <button
                 type="button"
@@ -384,20 +621,141 @@ export function EarthTools({
           </div>
         </div>
 
+        {dragging && (
+          <p className="earth-drop-banner" role="status">
+            {t('Drop .kml, .kmz, or .geojson file here to load', 'लोड करने के लिए .kml, .kmz या .geojson फ़ाइल यहाँ छोड़ें')}
+          </p>
+        )}
+
         {importError && (
           <p className="error" role="alert">
             {importError}
           </p>
         )}
 
+        {isGeo && geo && (
+          <div className="earth-summary" aria-label={t('Imported plot summary', 'आयातित भूखंड सारांश')}>
+            <span className="earth-chip earth-chip-north">
+              {t('True North 0° locked', 'सही उत्तर 0° लॉक')}
+            </span>
+            {geo.areaSqFt !== undefined && (
+              <span className="earth-chip">
+                {t('Area', 'क्षेत्रफल')}: <strong>{Math.round(geo.areaSqFt).toLocaleString()} ft²</strong>
+              </span>
+            )}
+            {geo.obbWidthFt !== undefined && geo.obbHeightFt !== undefined && (
+              <span className="earth-chip">
+                {t('Approx size', 'अनुमानित नाप')}:{' '}
+                <strong>
+                  {Math.round(geo.obbWidthFt)} × {Math.round(geo.obbHeightFt)} ft
+                </strong>
+              </span>
+            )}
+            {geo.perimeterFt !== undefined && (
+              <span className="earth-chip">
+                {t('Perimeter', 'परिधि')}: <strong>{Math.round(geo.perimeterFt)} ft</strong>
+              </span>
+            )}
+            {geo.frontageDeg !== undefined && (
+              <span className="earth-chip">
+                {t('Frontage', 'सड़क मुख')}: <strong>{Math.round(geo.frontageDeg)}°</strong>
+              </span>
+            )}
+            <a
+              className="earth-chip earth-chip-link"
+              href={googleMapsUrl(geo.lat, geo.lon)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {geo.lat.toFixed(5)}, {geo.lon.toFixed(5)} ↗
+            </a>
+          </div>
+        )}
+
+        {showPasteBox && (
+          <div className="earth-export-box">
+            <p className="small-note">
+              {t(
+                'In Google Earth Pro, right-click any polygon or folder and choose Copy, then paste here — or paste GeoJSON / a Google Maps link:',
+                'गूगल अर्थ प्रो में किसी भूखंड पर राइट-क्लिक करके Copy चुनें और यहाँ पेस्ट करें — या GeoJSON / गूगल मैप्स लिंक डालें:',
+              )}
+            </p>
+            <textarea
+              className="earth-paste-area"
+              rows={3}
+              placeholder={t(
+                'Paste <kml>…</kml>, <Placemark>…</Placemark>, GeoJSON, or https://maps.google.com/…',
+                '<kml>…</kml>, <Placemark>…</Placemark>, GeoJSON या गूगल मैप्स लिंक पेस्ट करें',
+              )}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+            />
+            <div className="earth-actions">
+              <button
+                type="button"
+                className="primary vs-touch"
+                disabled={busy}
+                onClick={() => void handlePasteSubmit()}
+              >
+                <ClipboardPaste size={16} />
+                {t('Load pasted data', 'पेस्ट डेटा लोड करें')}
+              </button>
+              <button type="button" className="text-btn vs-touch" onClick={() => setShowPasteBox(false)}>
+                {t('Close', 'बंद करें')}
+              </button>
+            </div>
+          </div>
+        )}
+
         {showExportForm && !isGeo && (
           <div className="earth-export-box">
             <p className="small-note">
               {t(
-                'Anchor this non-Earth property onto real coordinates so Google Earth Pro opens directly at your site:',
-                'इस संपत्ति को गूगल अर्थ प्रो में सही स्थान पर खोलने हेतु केंद्र निर्देशांक भरें:',
+                'Search your city, tap Use GPS, or paste a Google Maps/Earth link to anchor your Chakra KML at the real site:',
+                'अपने भूखंड पर वास्तु चक्र खोलने के लिए शहर चुनें, GPS दबाएँ या गूगल मैप्स/अर्थ लिंक पेस्ट करें:',
               )}
             </p>
+            <div className="earth-locate-row">
+              <input
+                type="text"
+                className="earth-locate-input"
+                placeholder={t(
+                  'Type city name, paste Google Maps link, or "26.9124, 75.7873"',
+                  'शहर लिखें, गूगल मैप्स लिंक पेस्ट करें, या "26.9124, 75.7873"',
+                )}
+                value={locateQuery}
+                onChange={(e) => setLocateQuery(e.target.value)}
+              />
+              <button
+                type="button"
+                className="secondary vs-touch"
+                disabled={gpsBusy}
+                onClick={handleUseGps}
+              >
+                <LocateFixed size={16} />
+                {gpsBusy ? t('Locating…', 'खोज रहे हैं…') : t('Use my GPS', 'मेरा GPS भरें')}
+              </button>
+            </div>
+            {placeHits.length > 0 && (
+              <div className="earth-place-hits" role="listbox" aria-label={t('Matching cities', 'मिलते-जुलते शहर')}>
+                {placeHits.map((pl) => (
+                  <button
+                    key={pl.name + pl.latitude}
+                    type="button"
+                    className="earth-place-btn"
+                    onClick={() => {
+                      setExportLat(pl.latitude.toFixed(6))
+                      setExportLon(pl.longitude.toFixed(6))
+                      setLocateQuery(pl.name)
+                      setPlaceHits([])
+                      setImportError('')
+                    }}
+                  >
+                    {pl.name} ({pl.latitude.toFixed(2)}°, {pl.longitude.toFixed(2)}°)
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="earth-export-fields">
               <label>
                 {t('Center Latitude (°)', 'अक्षांश (°)')}
@@ -433,9 +791,47 @@ export function EarthTools({
                 <Download size={16} />
                 {t('Download KML', 'KML डाउनलोड करें')}
               </button>
+              {anchorPair && (
+                <a
+                  className="secondary vs-touch earth-link-btn"
+                  href={googleMapsUrl(anchorPair.lat, anchorPair.lon)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink size={16} />
+                  {t('Maps', 'मैप्स')}
+                </a>
+              )}
             </div>
           </div>
         )}
+
+        <details className="earth-guide">
+          <summary>
+            <HelpCircle size={15} />
+            {t('How to measure a plot in Google Earth Pro (3 quick steps)', 'गूगल अर्थ प्रो से भूखंड नापने के 3 आसान चरण')}
+          </summary>
+          <ol>
+            <li>
+              {t(
+                'Open Google Earth Pro, find the plot, press R for true North, and outline corners with Add Polygon. Optionally add a Path along the road and pins named Main Gate or Kitchen.',
+                'गूगल अर्थ प्रो खोलें, R दबाकर उत्तर सीधा करें और Add Polygon से कोने जोड़ें। चाहें तो सड़क के लिए Path और Main Gate या Kitchen नाम के पिन लगाएँ।',
+              )}
+            </li>
+            <li>
+              {t(
+                'Right-click the folder/polygon → Save Place As (.kmz or .kml) and drop it here — or choose Copy and click Paste KML / Link above.',
+                'फ़ोल्डर पर राइट-क्लिक → Save Place As (.kmz या .kml) करके यहाँ छोड़ें — या Copy चुनकर ऊपर Paste KML / Link दबाएँ।',
+              )}
+            </li>
+            <li>
+              {t(
+                'Click Export KML Chakra anytime and double-click the downloaded file to see all 16 Vastu zones, 32 gates, North arrow, and rooms over satellite imagery.',
+                'सैटेलाइट नक्शे पर 16 ज़ोन, 32 द्वार और कमरे देखने के लिए Export KML Chakra दबाएँ और डाउनलोड फ़ाइल गूगल अर्थ प्रो में खोलें।',
+              )}
+            </li>
+          </ol>
+        </details>
 
         {parsed && parsed.polygons.length > 1 && (
           <label className="earth-select">

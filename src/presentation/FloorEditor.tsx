@@ -41,6 +41,7 @@ import {
   type Scope,
 } from '../core/coverage'
 import { mergeRooms, moveOutline, splitRoom, validRoom, withShape } from '../core/roomEdit'
+import { geoBoundarySvgPath } from '../core/kml'
 import type { Placement, Point, Property } from '../core/vastu'
 import { FieldOverlay, mapPoint, pointsFor } from './FieldOverlay'
 import { SamplePlan } from './VastuDial'
@@ -380,6 +381,7 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
   ] as const
   const flat = p.rooms.flatMap((r) => r.outline ?? [])
   const rect = rectangle(boundary(p))
+  const geoPath = p.plan === 'geo' ? geoBoundarySvgPath(p.geo, box) : null
   const mappedCentre = mapPoint(p.center, box)
   const visual = tool === 'edit' && preview ? preview : active
   const selectedLabel = room ? name(room, index) : t('No room selected', 'कोई कमरा नहीं चुना')
@@ -469,6 +471,17 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                 ) : p.plan === 'illustration' ? (
                   <SamplePlan box={box} />
                 ) : null}
+                {geoPath && (
+                  <path
+                    d={geoPath}
+                    fill={image ? '#ffffff18' : '#fffdf7'}
+                    fillRule="evenodd"
+                    stroke="#4c2c6e"
+                    strokeWidth={size * 0.003}
+                    strokeLinejoin="round"
+                    pointerEvents="none"
+                  />
+                )}
                 {p.rooms.map((r, i) => {
                   if (!r.at || typeof r.at === 'number') return null
                   const highlight = index === i || i === join

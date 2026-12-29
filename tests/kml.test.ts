@@ -3,8 +3,15 @@ import { describe, expect, it } from 'vitest'
 import {
   buildGeoPlot,
   exportKml,
+  geoBoundarySvgPath,
+  googleEarthWebUrl,
+  googleMapsUrl,
+  parseEarthDocument,
+  parseGeoJson,
+  parseGeoLocation,
   parseKml,
   projectLatLonToFrame,
+  sampleEarthPlotKml,
   suggestCornersFromPolygon,
   unzipKmz,
   zoneAreas,
@@ -394,5 +401,137 @@ describe('Task 2: Google Earth Pro KML / KMZ parser, clipper and exporter', () =
       [0, 0],
     ])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`
     expect(() => buildGeoPlot(parseKml(colinearKml))).toThrow()
+  })
+
+  it('parses Google Maps URLs, Google Earth URLs, decimal pairs, and DMS coordinates', () => {
+    expect(
+      parseGeoLocation(
+        'https://www.google.com/maps/place/Test/@26.9000,75.7000,17z/data=!3m1!4b1!4m6!3m5!1s0x0!8m2!3d26.9124!4d75.7873',
+      ),
+    ).toEqual({ lat: 26.9124, lon: 75.7873 })
+
+    expect(
+      parseGeoLocation('https://earth.google.com/web/@28.613939,77.209021,215.4a,420d,35y,0h,0t,0r'),
+    ).toEqual({ lat: 28.613939, lon: 77.209021 })
+
+    expect(parseGeoLocation('https://maps.google.com/?q=19.0760,72.8777')).toEqual({
+      lat: 19.076,
+      lon: 72.8777,
+    })
+
+    expect(parseGeoLocation('26.9124, 75.7873')).toEqual({ lat: 26.9124, lon: 75.7873 })
+    expect(parseGeoLocation('-33.8688 151.2093')).toEqual({ lat: -33.8688, lon: 151.2093 })
+
+    const dms = parseGeoLocation(`26°54'44.6"N 75°47'14.3"E`)
+    expect(dms).not.toBeNull()
+    expect(dms!.lat).toBeCloseTo(26.912389, 4)
+    expect(dms!.lon).toBeCloseTo(75.787306, 4)
+
+    expect(parseGeoLocation('95.1, 75.7')).toBeNull()
+    expect(parseGeoLocation('Jaipur, India')).toBeNull()
+  })
+
+  it('parses GeoJSON Polygon/LineString/Point and pasted KML fragments into ParsedKml', () => {
+    const [w, s] = feetToLatLon(-30, -20)
+    const [e, n] = feetToLatLon(30, 20)
+    const [hw1, hs1] = feetToLatLon(-5, -5)
+    const [he1, hn1] = feetToLatLon(5, 5)
+    const [gx, gy] = feetToLatLon(15, 20)
+
+    const geojson = JSON.stringify({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { name: 'GeoJSON Villa' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [w, s],
+                [e, s],
+                [e, n],
+                [w, n],
+                [w, s],
+              ],
+              [
+                [hw1, hs1],
+                [he1, hs1],
+                [he1, hn1],
+                [hw1, hn1],
+                [hw1, hs1],
+              ],
+            ],
+          },
+        },
+        {
+          type: 'Feature',
+          properties: { name: 'Front Road' },
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [w, n + 0.0001],
+              [e, n + 0.0001],
+            ],
+          },
+        },
+        {
+          type: 'Feature',
+          properties: { name: 'Main Gate' },
+          geometry: {
+            type: 'Point',
+            coordinates: [gx, gy],
+          },
+        },
+      ],
+    })
+
+    const parsed = parseGeoJson(geojson)
+    expect(parsed.polygons).toHaveLength(1)
+    expect(parsed.polygons[0].name).toBe('GeoJSON Villa')
+    expect(parsed.polygons[0].holes).toHaveLength(1)
+    expect(parsed.lines).toHaveLength(1)
+    expect(parsed.points[0].name).toBe('Main Gate')
+
+    const built = buildGeoPlot(parseEarthDocument(geojson))
+    expect(built.geo.areaSqFt).toBeGreaterThan(2280)
+    expect(built.geo.areaSqFt).toBeLessThan(2320)
+
+    const pastedPlacemark = `<Placemark><name>Copied Plot</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsText([
+      [-20, -20],
+      [20, -20],
+      [20, 20],
+      [-20, 20],
+      [-20, -20],
+    ])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`
+    const parsedFragment = parseEarthDocument(pastedPlacemark)
+    expect(parsedFragment.polygons).toHaveLength(1)
+    expect(parsedFragment.polygons[0].name).toBe('Copied Plot')
+  })
+
+  it('builds a valid sample Earth plot KML, styles exported KML, and formats Earth/Maps/SVG helpers', () => {
+    const sample = parseKml(sampleEarthPlotKml())
+    expect(sample.polygons.length).toBeGreaterThanOrEqual(1)
+    expect(sample.lines.length).toBeGreaterThanOrEqual(1)
+    expect(sample.points.length).toBeGreaterThanOrEqual(3)
+
+    const built = buildGeoPlot(sample)
+    expect(built.geo.areaSqFt).toBeGreaterThan(2300)
+    expect(built.geo.areaSqFt).toBeLessThan(2500)
+    expect(built.geo.frontageDeg).toBeDefined()
+
+    const svgPath = geoBoundarySvgPath(built.geo, { x: 0, y: 0, width: 100, height: 100 })
+    expect(svgPath).toMatch(/^M[\d.]+\s[\d.]+L/)
+
+    expect(googleEarthWebUrl(26.9124, 75.7873)).toBe(
+      'https://earth.google.com/web/@26.912400,75.787300,182a,259d,35y,0h,0t,0r',
+    )
+    expect(googleMapsUrl(26.9124, 75.7873)).toBe('https://www.google.com/maps/@26.912400,75.787300,19z')
+
+    const prop = { ...newProperty('Styled Chakra', 'Client'), plan: 'geo' as const, geo: built.geo }
+    const xml = exportKml(prop, inspect(prop), { radiusM: 35 })
+    expect(xml).toContain('<Style id="jyBoundary">')
+    expect(xml).toContain('<styleUrl>#jyBoundary</styleUrl>')
+    expect(xml).toContain('<styleUrl>#jyBrahma</styleUrl>')
   })
 })

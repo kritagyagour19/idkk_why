@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { elementColors, roomColors, type OverlayMode } from './VastuOverlay'
 import type { MouseEvent } from 'react'
 import { wrap } from '../core/angles'
+import { geoBoundarySvgPath } from '../core/kml'
 import { arc, checkBearing, type Inspection, type Point, type Property } from '../core/vastu'
 import { elements, entries, zones, activities } from '../data/vastu'
 import type { Lang } from '../data/terms'
@@ -149,27 +150,7 @@ export function VastuDial({
   const spatial = overlay === 'devtas' || overlay === 'brahma'
   const focus = bearing === null ? null : polar(bearing + north, 221)
 
-  const geoBoundaryPath =
-    plan === 'geo' && property.geo?.boundary && property.geo.boundary.length >= 3
-      ? [
-          property.geo.boundary,
-          ...(property.geo.holes ?? []),
-        ]
-          .map(
-            (ring) =>
-              'M' +
-              ring
-                .map(
-                  (pt) =>
-                    (box.x + pt.x * box.width).toFixed(2) +
-                    ' ' +
-                    (box.y + pt.y * box.height).toFixed(2),
-                )
-                .join('L') +
-              'Z',
-          )
-          .join(' ')
-      : null
+  const geoBoundaryPath = plan === 'geo' ? geoBoundarySvgPath(property.geo, box) : null
   function place(e: MouseEvent<SVGSVGElement>) {
     if (spatial && mode === 'place') return
     const svg = e.currentTarget

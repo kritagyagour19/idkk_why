@@ -339,6 +339,232 @@ export function parseKml(xmlText: string): ParsedKml {
   return { name, polygons, lines, points, overlay }
 }
 
+function validLatLon(lat: number, lon: number): LatLon | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null
+  return { lat, lon }
+}
+
+export function parseGeoLocation(input: string): LatLon | null {
+  const raw = input.trim()
+  if (!raw) return null
+
+  const pinMatch = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(raw)
+  if (pinMatch) {
+    const parsed = validLatLon(Number(pinMatch[1]), Number(pinMatch[2]))
+    if (parsed) return parsed
+  }
+
+  const atMatch = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:[,a-z0-9./-]|$)/i.exec(raw)
+  if (atMatch) {
+    const parsed = validLatLon(Number(atMatch[1]), Number(atMatch[2]))
+    if (parsed) return parsed
+  }
+
+  const queryMatch = /[?&](?:q|query|ll|center|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i.exec(raw)
+  if (queryMatch) {
+    const parsed = validLatLon(Number(queryMatch[1]), Number(queryMatch[2]))
+    if (parsed) return parsed
+  }
+
+  const dmsRegex =
+    /(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|″|'')?\s*([NS])\s*[,;\s]+\s*(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|″|'')?\s*([EW])/i
+  const dmsMatch = dmsRegex.exec(raw)
+  if (dmsMatch) {
+    const latDeg = Number(dmsMatch[1]) + Number(dmsMatch[2]) / 60 + Number(dmsMatch[3]) / 3600
+    const lonDeg = Number(dmsMatch[5]) + Number(dmsMatch[6]) / 60 + Number(dmsMatch[7]) / 3600
+    const lat = dmsMatch[4].toUpperCase() === 'S' ? -latDeg : latDeg
+    const lon = dmsMatch[8].toUpperCase() === 'W' ? -lonDeg : lonDeg
+    const parsed = validLatLon(lat, lon)
+    if (parsed) return parsed
+  }
+
+  const pairMatch = /^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/.exec(raw)
+  if (pairMatch) {
+    return validLatLon(Number(pairMatch[1]), Number(pairMatch[2]))
+  }
+
+  return null
+}
+
+function toLatLonRing(coords: unknown, isRing: boolean): LatLon[] {
+  if (!Array.isArray(coords)) return []
+  const out: LatLon[] = []
+  for (const item of coords) {
+    if (!Array.isArray(item) || item.length < 2) continue
+    const lon = Number(item[0])
+    const lat = Number(item[1])
+    if (validLatLon(lat, lon)) out.push({ lat, lon })
+  }
+  if (isRing && out.length >= 2) {
+    const first = out[0]
+    const last = out[out.length - 1]
+    if (Math.abs(first.lat - last.lat) < 1e-10 && Math.abs(first.lon - last.lon) < 1e-10) {
+      out.pop()
+    }
+  }
+  return out
+}
+
+export function parseGeoJson(jsonText: string): ParsedKml {
+  let root: unknown
+  try {
+    root = JSON.parse(jsonText)
+  } catch {
+    throw new Error('Invalid GeoJSON file')
+  }
+  const polygons: KmlPolygon[] = []
+  const lines: LatLon[][] = []
+  const points: { name: string; lat: number; lon: number }[] = []
+  let docName: string | undefined
+
+  function pushPolygon(rings: unknown, label: string) {
+    if (!Array.isArray(rings) || rings.length === 0) return
+    const outer = toLatLonRing(rings[0], true)
+    if (outer.length < 3) return
+    const holes = rings
+      .slice(1)
+      .map((r) => toLatLonRing(r, true))
+      .filter((r) => r.length >= 3)
+    polygons.push({ name: label || `Polygon ${polygons.length + 1}`, outer, holes })
+  }
+
+  function visitGeometry(geom: Record<string, unknown>, label: string) {
+    const type = String(geom.type ?? '')
+    const coords = geom.coordinates
+    if (type === 'Polygon') {
+      pushPolygon(coords, label)
+    } else if (type === 'MultiPolygon' && Array.isArray(coords)) {
+      for (const poly of coords) pushPolygon(poly, label)
+    } else if (type === 'LineString') {
+      const line = toLatLonRing(coords, false)
+      if (line.length >= 2) lines.push(line)
+    } else if (type === 'MultiLineString' && Array.isArray(coords)) {
+      for (const seg of coords) {
+        const line = toLatLonRing(seg, false)
+        if (line.length >= 2) lines.push(line)
+      }
+    } else if (type === 'Point' && Array.isArray(coords) && coords.length >= 2) {
+      const pt = validLatLon(Number(coords[1]), Number(coords[0]))
+      if (pt) points.push({ name: label || `Pin ${points.length + 1}`, ...pt })
+    } else if (type === 'MultiPoint' && Array.isArray(coords)) {
+      for (const c of coords) {
+        if (!Array.isArray(c) || c.length < 2) continue
+        const pt = validLatLon(Number(c[1]), Number(c[0]))
+        if (pt) points.push({ name: label || `Pin ${points.length + 1}`, ...pt })
+      }
+    } else if (type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
+      for (const g of geom.geometries) {
+        if (g && typeof g === 'object') visitGeometry(g as Record<string, unknown>, label)
+      }
+    }
+  }
+
+  function visitNode(node: unknown) {
+    if (!node || typeof node !== 'object') return
+    const obj = node as Record<string, unknown>
+    if (typeof obj.name === 'string' && !docName) docName = obj.name
+    const type = String(obj.type ?? '')
+    if (type === 'FeatureCollection' && Array.isArray(obj.features)) {
+      for (const f of obj.features) visitNode(f)
+      return
+    }
+    if (type === 'Feature') {
+      const props = (obj.properties && typeof obj.properties === 'object' ? obj.properties : {}) as Record<
+        string,
+        unknown
+      >
+      const label = String(props.name ?? props.title ?? props.label ?? '')
+      if (label && !docName) docName = label
+      if (obj.geometry && typeof obj.geometry === 'object') {
+        visitGeometry(obj.geometry as Record<string, unknown>, label)
+      }
+      return
+    }
+    visitGeometry(obj, '')
+  }
+
+  visitNode(root)
+  if (polygons.length === 0 && lines.length === 0 && points.length === 0) {
+    throw new Error('GeoJSON contains no plot polygon, line, or point')
+  }
+  return { name: docName, polygons, lines, points }
+}
+
+export function parseEarthDocument(text: string): ParsedKml {
+  const trimmed = text.trim()
+  if (!trimmed) throw new Error('Empty Earth input')
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return parseGeoJson(trimmed)
+  }
+  return parseKml(trimmed)
+}
+
+export function googleEarthWebUrl(lat: number, lon: number, radiusM = 35): string {
+  const altitude = Math.max(120, Math.round(radiusM * 5.2))
+  const distance = Math.max(180, Math.round(radiusM * 7.4))
+  return `https://earth.google.com/web/@${lat.toFixed(6)},${lon.toFixed(6)},${altitude}a,${distance}d,35y,0h,0t,0r`
+}
+
+export function googleMapsUrl(lat: number, lon: number): string {
+  return `https://www.google.com/maps/@${lat.toFixed(6)},${lon.toFixed(6)},19z`
+}
+
+export function geoBoundarySvgPath(
+  geo: Pick<GeoPlot, 'boundary' | 'holes'> | undefined,
+  box: { x: number; y: number; width: number; height: number },
+): string | null {
+  if (!geo?.boundary || geo.boundary.length < 3) return null
+  return [geo.boundary, ...(geo.holes ?? [])]
+    .map(
+      (ring) =>
+        'M' +
+        ring
+          .map((pt) => (box.x + pt.x * box.width).toFixed(2) + ' ' + (box.y + pt.y * box.height).toFixed(2))
+          .join('L') +
+        'Z',
+    )
+    .join(' ')
+}
+
+export function sampleEarthPlotKml(): string {
+  const lat0 = 26.9124
+  const lon0 = 75.7873
+  const mLat = metersPerDegLat(lat0)
+  const mLon = metersPerDegLon(lat0)
+  const pt = (eastFt: number, northFt: number) => {
+    const lat = lat0 + (northFt * FT_TO_M) / mLat
+    const lon = lon0 + (eastFt * FT_TO_M) / mLon
+    return `${lon.toFixed(7)},${lat.toFixed(7)},0`
+  }
+  const corners: [number, number][] = [
+    [-30, -20],
+    [30, -20],
+    [30, 20],
+    [-30, 20],
+    [-30, -20],
+  ]
+  const rad = degToRad(14)
+  const rot = ([x, y]: [number, number]) =>
+    pt(x * Math.cos(rad) + y * Math.sin(rad), -x * Math.sin(rad) + y * Math.cos(rad))
+  const polyCoords = corners.map(rot).join(' ')
+  const roadCoords = [
+    rot([-36, 26]),
+    rot([36, 26]),
+  ].join(' ')
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<kml xmlns="http://www.opengis.net/kml/2.2">',
+    '<Document><name>Sample Jaipur Plot (60 x 40 ft)</name>',
+    `<Placemark><name>Plot Boundary</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${polyCoords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`,
+    `<Placemark><name>North Road</name><LineString><coordinates>${roadCoords}</coordinates></LineString></Placemark>`,
+    `<Placemark><name>Main Gate</name><Point><coordinates>${rot([8, 20])}</coordinates></Point></Placemark>`,
+    `<Placemark><name>Kitchen</name><Point><coordinates>${rot([20, -12])}</coordinates></Point></Placemark>`,
+    `<Placemark><name>Master Bedroom</name><Point><coordinates>${rot([-18, -12])}</coordinates></Point></Placemark>`,
+    '</Document></kml>',
+  ].join('\n')
+}
+
 function signedArea(ring: Point[]): number {
   let sum = 0
   for (let i = 0; i < ring.length; i++) {
@@ -1006,6 +1232,12 @@ export function exportKml(
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<kml xmlns="http://www.opengis.net/kml/2.2">',
     `<Document><name>${docName}</name>`,
+    '<Style id="jyBoundary"><LineStyle><color>ff6e2c4c</color><width>3</width></LineStyle><PolyStyle><color>408bd5f0</color></PolyStyle></Style>',
+    '<Style id="jyBrahma"><IconStyle><scale>1.1</scale><Icon><href>https://maps.google.com/mapfiles/kml/paddle/ylw-stars.png</href></Icon></IconStyle></Style>',
+    '<Style id="jyNorth"><LineStyle><color>ff353aae</color><width>3.5</width></LineStyle><IconStyle><scale>0.85</scale><Icon><href>https://maps.google.com/mapfiles/kml/shapes/arrow.png</href></Icon></IconStyle></Style>',
+    '<Style id="jyZone"><LineStyle><color>cc89456c</color><width>1.8</width></LineStyle><IconStyle><scale>0.65</scale><Icon><href>https://maps.google.com/mapfiles/kml/paddle/wht-blank.png</href></Icon></IconStyle></Style>',
+    '<Style id="jyEntry"><LineStyle><color>88a7c2d6</color><width>1</width></LineStyle><IconStyle><scale>0.55</scale></IconStyle></Style>',
+    '<Style id="jyRoom"><IconStyle><scale>0.95</scale><Icon><href>https://maps.google.com/mapfiles/kml/paddle/purple-circle.png</href></Icon></IconStyle></Style>',
   ]
 
   if (isGeo && property.geo?.boundary && property.geo.boundary.length >= 3) {
@@ -1017,16 +1249,16 @@ export function exportKml(
       })
       .join('')
     lines.push(
-      `<Placemark><name>Plot Boundary</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${formatRingCoords(outerLatLon)}</coordinates></LinearRing></outerBoundaryIs>${innerXml}</Polygon></Placemark>`,
+      `<Placemark><name>Plot Boundary</name><styleUrl>#jyBoundary</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${formatRingCoords(outerLatLon)}</coordinates></LinearRing></outerBoundaryIs>${innerXml}</Polygon></Placemark>`,
     )
   }
 
   lines.push(
-    `<Placemark><name>Brahmasthan (Center)</name><Point><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
+    `<Placemark><name>Brahmasthan (Center)</name><styleUrl>#jyBrahma</styleUrl><Point><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
   )
   const northEnd = polarLatLon(0, radiusM * 1.15)
   lines.push(
-    `<Placemark><name>True North (0 deg)</name><LineString><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0 ${northEnd.lon.toFixed(6)},${northEnd.lat.toFixed(6)},0</coordinates></LineString><Point><coordinates>${northEnd.lon.toFixed(6)},${northEnd.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
+    `<Placemark><name>True North (0 deg)</name><styleUrl>#jyNorth</styleUrl><LineString><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0 ${northEnd.lon.toFixed(6)},${northEnd.lat.toFixed(6)},0</coordinates></LineString><Point><coordinates>${northEnd.lon.toFixed(6)},${northEnd.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
   )
 
   lines.push('<Folder><name>16 Vastu Zones</name>')
@@ -1037,7 +1269,7 @@ export function exportKml(
     const rayEnd = polarLatLon(edgeDeg, radiusM)
     const labelPt = polarLatLon(centerDeg, radiusM * 0.72)
     lines.push(
-      `<Placemark><name>${escapeXml(z.code)}</name>` +
+      `<Placemark><name>${escapeXml(z.code)}</name><styleUrl>#jyZone</styleUrl>` +
         `<LineString><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0 ${rayEnd.lon.toFixed(6)},${rayEnd.lat.toFixed(6)},0</coordinates></LineString>` +
         `<Point><coordinates>${labelPt.lon.toFixed(6)},${labelPt.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
     )
@@ -1052,7 +1284,7 @@ export function exportKml(
     const rayEnd = polarLatLon(startDeg, radiusM * 1.05)
     const labelPt = polarLatLon(midDeg, radiusM * 0.94)
     lines.push(
-      `<Placemark><name>${escapeXml(ent.code)}</name>` +
+      `<Placemark><name>${escapeXml(ent.code)}</name><styleUrl>#jyEntry</styleUrl>` +
         `<LineString><coordinates>${originLatLon.lon.toFixed(6)},${originLatLon.lat.toFixed(6)},0 ${rayEnd.lon.toFixed(6)},${rayEnd.lat.toFixed(6)},0</coordinates></LineString>` +
         `<Point><coordinates>${labelPt.lon.toFixed(6)},${labelPt.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
     )
@@ -1069,7 +1301,7 @@ export function exportKml(
       : framePointToLatLon(room.at, geo, extraRotateDeg)
     const desc = check?.result ? `${check.result.zone.code} - ${check.result.verdict}` : ''
     lines.push(
-      `<Placemark><name>${escapeXml(label)}</name>` +
+      `<Placemark><name>${escapeXml(label)}</name><styleUrl>#jyRoom</styleUrl>` +
         (desc ? `<description>${escapeXml(desc)}</description>` : '') +
         `<Point><coordinates>${pt.lon.toFixed(6)},${pt.lat.toFixed(6)},0</coordinates></Point></Placemark>`,
     )
