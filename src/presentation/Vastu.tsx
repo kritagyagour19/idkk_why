@@ -8,6 +8,7 @@ import { candidates, contains } from '../core/plan'
 import './plan.css'
 import { VastuStudy } from './VastuStudy'
 import { EarthTools } from './EarthTools'
+import { FloorBuilderModal } from './FloorBuilderModal'
 import { lazy, Suspense, useMemo, useState, useEffect, useRef, useLayoutEffect, type ReactNode } from 'react'
 import {
   BookOpen,
@@ -17,6 +18,7 @@ import {
   Crosshair,
   FileImage,
   FolderOpen,
+  Hammer,
   Maximize2,
   Navigation,
   Pencil,
@@ -44,6 +46,7 @@ import { Finding, Measurements, readingName, Status, Reference } from './VastuRe
 const FloorEditor = lazy(() => import('./FloorEditor').then((m) => ({ default: m.FloorEditor })))
 type Dialog =
   | 'floor'
+  | 'builder'
   | 'scan'
   | 'new'
   | 'edit'
@@ -116,6 +119,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
   )
   const labels = {
     floor: t('Edit floor plan', 'नक्शा संपादित करें'),
+    builder: t('Build floor map', 'फ़्लोर मैप बनाएँ'),
     scan: t('Review detected rooms', 'पहचाने गए कमरे जाँचें'),
     new: t('New property', 'नई संपत्ति'),
     edit: t('Property details', 'संपत्ति का विवरण'),
@@ -140,7 +144,7 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
     notify('')
     setMode('place')
   }
-  function load(property: Property, key?: string, url?: string) {
+  function load(property: Property, key?: string, url?: string, nextDialog?: Dialog) {
     setStudyKey((n) => n + 1)
     setOverlay('rooms')
     chooseField('BR')
@@ -151,7 +155,14 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
     select(0)
     setMode('place')
     notify('')
-    close()
+    if (nextDialog) {
+      uploading.current++
+      setError('')
+      if (book) closeBook()
+      open(nextDialog)
+    } else {
+      close()
+    }
     window.scrollTo(0, 0)
   }
   function details(name: string, client: string, note: string) {
@@ -534,6 +545,10 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
               </div>
             </div>
             <div className="jy-edit-launch vs-screen">
+              <button className="secondary" onClick={() => open('builder')}>
+                <Hammer />
+                {labels.builder}
+              </button>
               <button className="secondary" onClick={() => open('floor')}>
                 <PencilRuler />
                 {labels.floor}
@@ -758,8 +773,26 @@ export function Vastu({ active, lang, suggestedClient, book, closeBook }: Props)
           title={book ? t('Properties', 'संपत्तियाँ') : labels[dialog!]}
           onClose={close}
           closeLabel={t('Close', 'बंद करें')}
-          wide={dialog === 'floor' || dialog === 'scan' || dialog === 'expand' || dialog === 'reference'}
+          wide={
+            dialog === 'floor' ||
+            dialog === 'builder' ||
+            dialog === 'scan' ||
+            dialog === 'expand' ||
+            dialog === 'reference'
+          }
         >
+          {dialog === 'builder' && (
+            <FloorBuilderModal
+              lang={lang}
+              initialClient={suggestedClient}
+              industrial={!!p.site?.industrial}
+              onCreate={(built) => {
+                if (!canSwitch()) return
+                load(built, undefined, undefined, 'floor')
+                setDirty(true)
+              }}
+            />
+          )}
           {dialog === 'floor' && (
             <Suspense fallback={<p>{t('Opening plan…', 'नक्शा खुल रहा है…')}</p>}>
               <FloorEditor

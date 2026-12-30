@@ -17,6 +17,13 @@
 4. Use **Split** with a straight line crossing a room. Check both room uses. **Merge** joins two rooms that overlap or share an edge. It retains the first selected room’s details. Each result must be one continuous outline without holes or crossed edges. A changed shape gets a fresh interior marker. Check that the marker represents the intended activity.
 5. Use **Undo** and **Redo** within the editor. **Cancel** leaves the property unchanged. **Apply plan** returns to the consultation with the edits. Choose **Save** separately to keep the property in this browser.
 
+## Building a scaled floor map
+
+1. Choose **Build floor map** under **Vastu → Layout** to start a new blueprint from real plot dimensions (`20 × 40 ft`, `30 × 40 ft`, `30 × 50 ft`, `40 × 60 ft`, `50 × 80 ft`, or custom feet), facing direction (`N`, `E`, `S`, `W`), and a starting layout (**Empty grid**, **1 BHK**, **2 BHK**, **3 BHK**, or **Office / Factory**).
+2. Inside the builder, toggle **Feet grid** for `1 ft` / `5 ft` scale snapping and dynamic **N / E / S / W** perimeter labels matching your rotation. Change **Plot scale (ft)** anytime in the sidebar.
+3. Use **Drop room** to place measured room blocks by feet, select any room to edit its label, type, or numeric **Room size (ft)** (`Resize`), or pick **Entrance** to tap/move the main entrance (`1`) along a boundary wall.
+4. Choose **Export SVG** or **Export PNG** in the editor footer to save a standalone blueprint with plot dimensions, North arrow, grid, entrance mark, and room labels.
+
 ## Finding the Brahmasthan
 
 Choose **Building** or **Full plot** under **Analyse**. Draw the appropriate outer rectangle with **Boundary**. Each has its own saved rectangle. The centre is the intersection of its diagonals. Switching rectangles restores that rectangle’s automatic centre. **Full image** includes margins. **Fit to rooms** uses the current outermost room corners and may miss verandas, walls and open space. It takes a snapshot so later room edits leave that calibration in place. In the scan review, opting into the detected midpoint sets the building rectangle from all detected room bounds.

@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useRef,
   useState,
   useLayoutEffect,
@@ -11,14 +12,18 @@ import {
   Check,
   Combine,
   CornerDownLeft,
+  DoorOpen,
+  Download,
   Frame,
   Grid3X3,
   Hand,
+  ImageDown,
   Maximize,
   Minus,
   MousePointer2,
   Plus,
   Redo2,
+  Ruler,
   Scissors,
   Square,
   Trash2,
@@ -40,8 +45,20 @@ import {
   type Bounds,
   type Scope,
 } from '../core/coverage'
-import { mergeRooms, moveOutline, splitRoom, validRoom, withShape } from '../core/roomEdit'
+import {
+  ROOM_PRESETS,
+  addMeasuredRoom,
+  applyPlotDimensions,
+  edgeCompassLabels,
+  floorPlanSvgDocument,
+  formatFeetInches,
+  plotDimensionsFt,
+  resizeRoomByFeet,
+  roomMetricsFt,
+  snapPointToFootGrid,
+} from '../core/floorPlan'
 import { geoBoundarySvgPath } from '../core/kml'
+import { mergeRooms, moveOutline, splitRoom, validRoom, withShape } from '../core/roomEdit'
 import type { Placement, Point, Property } from '../core/vastu'
 import { FieldOverlay, mapPoint, pointsFor } from './FieldOverlay'
 import { SamplePlan } from './VastuDial'
@@ -55,12 +72,48 @@ type Props = {
   apply: (plan: Property, index: number) => void
   cancel: () => void
 }
-type Tool = 'edit' | 'rect' | 'polygon' | 'bounds' | 'split' | 'merge'
+type Tool = 'edit' | 'rect' | 'polygon' | 'bounds' | 'split' | 'merge' | 'door'
 type Snapshot = { p: Property; index: number }
 type Drag = { id: number; from: Point; room: number; handle?: number; edge?: number }
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const corners = (a: Point, b: Point) => boundsOf([a, b])
 const same = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 0.003
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function downloadSvgAsPng(svgText: string, filename: string) {
+  const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('PNG export failed'))
+      el.src = url
+    })
+    const targetW = 1400
+    const ratio = (img.naturalHeight || 1000) / Math.max(1, img.naturalWidth || 1000)
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = Math.round(targetW * ratio)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (png) downloadBlob(png, filename)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props) {
   const { t } = lang
@@ -97,13 +150,49 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
     el.scrollTop = focus.current.y * el.scrollHeight - el.clientHeight / 2
   }, [zoom])
   const [showGrid, grid] = useState(false)
+  const [feetGrid, setFeetGrid] = useState(true)
   const [snap, setSnap] = useState(true)
   const [vertex, setVertex] = useState<number>()
   const drag = useRef<Drag | undefined>(undefined)
   const container = useRef<SVGSVGElement>(null)
+
+  const dims = useMemo(() => plotDimensionsFt(p), [p])
+  const edgeLabels = useMemo(() => edgeCompassLabels(p.north), [p.north])
   const room = index ? p.rooms[index] : undefined
   const active = room?.outline
+  const selectedMetrics = useMemo(
+    () => (active && dims ? roomMetricsFt(active, dims.widthFt, dims.heightFt) : null),
+    [active, dims],
+  )
   const measured = useMemo(() => room && coverage({ ...p, rooms: [room] })[0], [p, room])
+
+  const [plotW, setPlotW] = useState(() => (dims ? String(Number(dims.widthFt.toFixed(1))) : '30'))
+  const [plotH, setPlotH] = useState(() => (dims ? String(Number(dims.heightFt.toFixed(1))) : '50'))
+  useEffect(() => {
+    if (dims) {
+      setPlotW(String(Number(dims.widthFt.toFixed(1))))
+      setPlotH(String(Number(dims.heightFt.toFixed(1))))
+    }
+  }, [dims?.widthFt, dims?.heightFt])
+
+  const [roomW, setRoomW] = useState('')
+  const [roomH, setRoomH] = useState('')
+  useEffect(() => {
+    if (selectedMetrics) {
+      setRoomW(String(Number(selectedMetrics.widthFt.toFixed(1))))
+      setRoomH(String(Number(selectedMetrics.heightFt.toFixed(1))))
+    } else {
+      setRoomW('')
+      setRoomH('')
+    }
+  }, [index, selectedMetrics?.widthFt, selectedMetrics?.heightFt])
+
+  const presets = useMemo(
+    () => ROOM_PRESETS.filter((item) => Boolean(item.industrial) === Boolean(p.site?.industrial)),
+    [p.site?.industrial],
+  )
+  const [presetIdx, setPresetIdx] = useState(0)
+
   const scope = p.layout?.scope ?? 'building'
   const width = 1000,
     height = width / p.aspect
@@ -234,6 +323,8 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
       const tolerance = 6 / svg.getBoundingClientRect().width
       let dx = tolerance,
         dy = tolerance * p.aspect
+      let snappedX = false
+      let snappedY = false
       const candidates = [
         ...rectangle(boundary(p)),
         ...points,
@@ -243,14 +334,28 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
         if (Math.abs(q.x / width - a.x) < dx) {
           dx = Math.abs(q.x / width - a.x)
           x = a.x
+          snappedX = true
         }
         if (Math.abs(q.y / height - a.y) < dy) {
           dy = Math.abs(q.y / height - a.y)
           y = a.y
+          snappedY = true
         }
+      }
+      if (dims && feetGrid && (!snappedX || !snappedY)) {
+        const g = snapPointToFootGrid({ x, y }, dims.widthFt, dims.heightFt, 1)
+        if (!snappedX) x = g.x
+        if (!snappedY) y = g.y
       }
     }
     return { x, y }
+  }
+  function snapEntranceEdge(pt: Point): Point {
+    const wallMargin = 0.03
+    return {
+      x: pt.x < wallMargin ? 0.01 : pt.x > 1 - wallMargin ? 0.99 : pt.x,
+      y: pt.y < wallMargin ? 0.01 : pt.y > 1 - wallMargin ? 0.99 : pt.y,
+    }
   }
   function pointerDown(e: PointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || drag.current || scroll.current) return
@@ -258,6 +363,11 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
       const el = paper.current!
       e.currentTarget.setPointerCapture(e.pointerId)
       scroll.current = { id: e.pointerId, x: el.scrollLeft + e.clientX, y: el.scrollTop + e.clientY }
+      return
+    }
+    if (tool === 'door') {
+      const at = snapEntranceEdge(pointer(e, true))
+      store({ ...p, rooms: p.rooms.map((r, i) => (i === 0 ? { ...r, at } : r)) }, index)
       return
     }
     const node = e.target as SVGElement
@@ -348,6 +458,53 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
     )
     setVertex(i)
   }
+
+  function applyPlotScale() {
+    const w = Number(plotW)
+    const h = Number(plotH)
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || w > 10000 || h > 10000) {
+      warn(t('Enter plot width and depth between 1 and 10,000 ft.', 'भूखंड की लंबाई-चौड़ाई 1 से 10,000 फ़ुट के बीच भरें।'))
+      return
+    }
+    store(applyPlotDimensions(p, w, h))
+  }
+
+  function addPresetRoom() {
+    const chosen = presets[presetIdx] ?? presets[0]
+    if (!chosen) return
+    const res = addMeasuredRoom(p, {
+      use: chosen.use,
+      widthFt: chosen.widthFt,
+      heightFt: chosen.heightFt,
+    })
+    store(res.property, res.index)
+    if (res.overlapped) {
+      warn(
+        t(
+          'No empty space fit cleanly — placed inside the plot. Drag or resize rooms to arrange.',
+          'पर्याप्त खाली जगह न होने से कमरा भीतर रखा गया है। इसे खींचकर या आकार बदलकर व्यवस्थित करें।',
+        ),
+      )
+    }
+  }
+
+  function applyRoomResize() {
+    const w = Number(roomW)
+    const h = Number(roomH)
+    if (!room || !dims || !Number.isFinite(w) || !Number.isFinite(h) || w < 2 || h < 2) {
+      warn(t('Enter valid room width and depth (at least 2 ft).', 'कमरे की लंबाई व चौड़ाई कम से कम 2 फ़ुट भरें।'))
+      return
+    }
+    const next = resizeRoomByFeet(p, index, w, h)
+    if (!next) {
+      warn(t('Could not resize this room cleanly.', 'इस कमरे का आकार बदला नहीं जा सका।'))
+      return
+    }
+    store(next, index)
+  }
+
+  const slug = (p.name || 'jyoti-floor-plan').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
   const guide = {
     rect: t('Drag a rectangle or tap two opposite corners.', 'आयत खींचें या दो विपरीत कोने चुनें।'),
     polygon: t(
@@ -370,11 +527,16 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
       'Select a second room on the plan. The merged room keeps the first room’s name, use and office details.',
       'दूसरा कमरा चुनें। पहले कमरे का नाम, उपयोग और कार्यालय विवरण रखा जाएगा।',
     ),
+    door: t(
+      'Tap anywhere along the entrance wall to place or move the Main entrance doorway.',
+      'मुख्य द्वार रखने या बदलने के लिए प्रवेश दीवार या नक्शे पर टैप करें।',
+    ),
   }
   const tools = [
     ['edit', MousePointer2, t('Select', 'चुनें')],
     ['rect', Square, t('Rectangle', 'आयत')],
     ['polygon', VectorSquare, t('Polygon', 'बहुभुज')],
+    ['door', DoorOpen, t('Entrance', 'मुख्य द्वार')],
     ['split', Scissors, t('Split', 'बाँटें')],
     ['merge', Combine, t('Merge', 'मिलाएँ')],
     ['bounds', Frame, t('Boundary', 'सीमा')],
@@ -385,6 +547,8 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
   const mappedCentre = mapPoint(p.center, box)
   const visual = tool === 'edit' && preview ? preview : active
   const selectedLabel = room ? name(room, index) : t('No room selected', 'कोई कमरा नहीं चुना')
+  const entrancePt = p.rooms[0]?.at && typeof p.rooms[0].at === 'object' ? mapPoint(p.rooms[0].at, box) : null
+
   return (
     <div className="jy-edit">
       <div className="jy-toolbar">
@@ -424,6 +588,12 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
               <Grid3X3 />
               {t('45 Devtas', '45 देवता')}
             </button>
+            {dims && (
+              <button aria-pressed={feetGrid} onClick={() => setFeetGrid((v) => !v)}>
+                <Ruler />
+                {t('Feet grid', 'फ़ुट ग्रिड')}
+              </button>
+            )}
             <label>
               <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
               {t('Snap', 'मिलान')}
@@ -466,6 +636,42 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                 }}
               >
                 <rect width={width} height={height} fill="#fffeff" />
+                {dims && feetGrid && (
+                  <g pointerEvents="none">
+                    {dims.widthFt <= 160 &&
+                      Array.from({ length: Math.floor(dims.widthFt) - 1 }, (_, k) => k + 1).map((ft) => {
+                        const xPos = (ft / dims.widthFt) * width
+                        const major = ft % 5 === 0
+                        return (
+                          <line
+                            key={'gx' + ft}
+                            x1={xPos}
+                            y1={0}
+                            x2={xPos}
+                            y2={height}
+                            stroke={major ? '#ddd2eb' : '#f1ecf8'}
+                            strokeWidth={major ? size * 0.0018 : size * 0.0009}
+                          />
+                        )
+                      })}
+                    {dims.heightFt <= 160 &&
+                      Array.from({ length: Math.floor(dims.heightFt) - 1 }, (_, k) => k + 1).map((ft) => {
+                        const yPos = (ft / dims.heightFt) * height
+                        const major = ft % 5 === 0
+                        return (
+                          <line
+                            key={'gy' + ft}
+                            x1={0}
+                            y1={yPos}
+                            x2={width}
+                            y2={yPos}
+                            stroke={major ? '#ddd2eb' : '#f1ecf8'}
+                            strokeWidth={major ? size * 0.0018 : size * 0.0009}
+                          />
+                        )
+                      })}
+                  </g>
+                )}
                 {image ? (
                   <image href={image} {...box} preserveAspectRatio="none" />
                 ) : p.plan === 'illustration' ? (
@@ -483,10 +689,11 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                   />
                 )}
                 {p.rooms.map((r, i) => {
-                  if (!r.at || typeof r.at === 'number') return null
+                  if (!i || !r.at || typeof r.at === 'number') return null
                   const highlight = index === i || i === join
                   const poly = i === index && visual ? visual : r.outline
                   const at = mapPoint(r.at, box)
+                  const m = poly && dims ? roomMetricsFt(poly, dims.widthFt, dims.heightFt) : null
                   return (
                     <g
                       key={i}
@@ -506,25 +713,62 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                         <>
                           <circle
                             cx={at.x}
-                            cy={at.y}
-                            r={size * 0.021}
+                            cy={m ? at.y - size * 0.015 : at.y}
+                            r={size * 0.02}
                             fill={highlight ? '#572a86' : r.outline ? '#205e57' : '#65566e'}
                           />
                           <text
-                            {...at}
+                            x={at.x}
+                            y={m ? at.y - size * 0.015 : at.y}
                             fill="white"
                             textAnchor="middle"
                             dominantBaseline="central"
-                            fontSize={size * 0.024}
+                            fontSize={size * 0.022}
                             fontWeight="700"
                           >
                             {i + 1}
                           </text>
+                          {m && (
+                            <text
+                              x={at.x}
+                              y={at.y + size * 0.022}
+                              fill={highlight ? '#431d6c' : '#204a44'}
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fontSize={size * 0.018}
+                              fontWeight="650"
+                              pointerEvents="none"
+                            >
+                              {r.name || t(...activities[r.use])} · {m.label}
+                            </text>
+                          )}
                         </>
                       )}
                     </g>
                   )
                 })}
+                {entrancePt && (
+                  <g pointerEvents="none">
+                    <circle
+                      cx={entrancePt.x}
+                      cy={entrancePt.y}
+                      r={size * 0.025}
+                      fill="#1f6d54"
+                      stroke="white"
+                      strokeWidth={size * 0.004}
+                    />
+                    <text
+                      {...entrancePt}
+                      fill="white"
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={size * 0.023}
+                      fontWeight="700"
+                    >
+                      1
+                    </text>
+                  </g>
+                )}
                 <g pointerEvents="none">
                   <FieldOverlay plan={p} box={box} lang={lang} centreOnly={!showGrid} />
                   <polygon
@@ -534,6 +778,20 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                     fill="none"
                     strokeDasharray={size * 0.013 + ' ' + size * 0.007}
                   />
+                  <g fontSize={size * 0.024} fontWeight="750" fill="#5b3482">
+                    <text x={width / 2} y={size * 0.026} textAnchor="middle">
+                      {edgeLabels.top}
+                    </text>
+                    <text x={width / 2} y={height - size * 0.012} textAnchor="middle">
+                      {edgeLabels.bottom}
+                    </text>
+                    <text x={size * 0.016} y={height / 2} dominantBaseline="central">
+                      {edgeLabels.left}
+                    </text>
+                    <text x={width - size * 0.016} y={height / 2} textAnchor="end" dominantBaseline="central">
+                      {edgeLabels.right}
+                    </text>
+                  </g>
                   {tool === 'bounds' && (
                     <path
                       d={'M' + pointsFor([rect[0], rect[2]], box) + ' M' + pointsFor([rect[1], rect[3]], box)}
@@ -582,7 +840,7 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                       </g>
                     )
                   })}
-                {tool !== 'edit' && (
+                {tool !== 'edit' && tool !== 'door' && (
                   <>
                     <polyline
                       points={pointsFor(preview ?? points, box)}
@@ -610,7 +868,14 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
           </p>
           {measured && tool === 'edit' && (
             <p className="jy-live">
-              <strong>{selectedLabel}</strong> · {t('Brahmasthan', 'ब्रह्मस्थान')}{' '}
+              <strong>{selectedLabel}</strong>
+              {selectedMetrics && (
+                <>
+                  {' '}
+                  · {selectedMetrics.label} ({Math.round(selectedMetrics.areaSqFt)} ft²)
+                </>
+              )}{' '}
+              · {t('Brahmasthan', 'ब्रह्मस्थान')}{' '}
               {measured.brahma ? percent(measured.brahma) : '0%'} ·{' '}
               {measured.zones.map((z) => z.code + ' ' + percent(z)).join(' · ')}
             </p>
@@ -619,9 +884,47 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
         <aside className="jy-inspector editor" data-tool={tool}>
           <section>
             <div className="jy-title">
-              <h3>{t('Brahmasthan', 'ब्रह्मस्थान')}</h3>
+              <h3>{t('Plot & Brahmasthan', 'भूखंड व ब्रह्मस्थान')}</h3>
               <i />
             </div>
+            {p.plan !== 'geo' && (
+              <div className="jy-scale-box">
+                <span className="jy-subhead">
+                  {t('Plot scale (ft)', 'भूखंड का माप (फ़ुट)')}
+                  {dims && (
+                    <strong>
+                      {' '}
+                      · {formatFeetInches(dims.widthFt)} × {formatFeetInches(dims.heightFt)} (
+                      {Math.round(dims.widthFt * dims.heightFt).toLocaleString()} ft²)
+                    </strong>
+                  )}
+                </span>
+                <div className="jy-size-pair">
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    step="0.5"
+                    aria-label={t('Plot width in feet', 'भूखंड चौड़ाई फ़ुट में')}
+                    value={plotW}
+                    onChange={(e) => setPlotW(e.target.value)}
+                  />
+                  <span>×</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    step="0.5"
+                    aria-label={t('Plot depth in feet', 'भूखंड गहराई फ़ुट में')}
+                    value={plotH}
+                    onChange={(e) => setPlotH(e.target.value)}
+                  />
+                  <button type="button" className="secondary" onClick={applyPlotScale}>
+                    {t('Set ft', 'माप सेट करें')}
+                  </button>
+                </div>
+              </div>
+            )}
             <label>
               {t('Analyse', 'विश्लेषण')}
               <select
@@ -646,13 +949,7 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
             <button className="secondary" onClick={() => fit(boundary(p))}>
               {t('Use automatic centre', 'स्वचालित केंद्र लें')}
             </button>
-            <p>
-              {t(
-                'Use the outer rectangle for a regular plan. Check cuts and extensions manually.',
-                'नियमित नक्शे का बाहरी आयत लें। कटाव और विस्तार अलग से जाँचें।',
-              )}
-            </p>
-            {p.plan === 'blank' && (
+            {p.plan === 'blank' && !dims && (
               <label>
                 {t('Canvas proportions', 'नक्शे का अनुपात')}
                 <select value={p.aspect} onChange={(e) => store({ ...p, aspect: Number(e.target.value) })}>
@@ -690,18 +987,35 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                     onClick={() => saveShape(points, target)}
                   >
                     <CornerDownLeft />
-                    {t('Finish outline', 'सीमा पूरी करें')} · {points.length}
+                    {t('Finish outline', 'सीमा पूरी करें')}
                   </button>
                 )}
                 <button className="text-btn" onClick={() => begin()}>
-                  {t('Cancel drawing', 'चित्रण रद्द करें')}
+                  {t('Done editing edge', 'छोड़ें')}
                 </button>
               </>
             ) : (
               <>
                 <div className="jy-title">
-                  <h3>{t('Rooms', 'कमरे')}</h3>
+                  <h3>{t('Rooms & Blocks', 'कमरे और ब्लॉक')}</h3>
                   <span>{p.rooms.length - 1}</span>
+                </div>
+                <div className="jy-preset-box">
+                  <select
+                    aria-label={t('Quick room block', 'त्वरित कमरा ब्लॉक')}
+                    value={presetIdx}
+                    onChange={(e) => setPresetIdx(Number(e.target.value))}
+                  >
+                    {presets.map((pr, idx) => (
+                      <option key={pr.use + idx} value={idx}>
+                        {t(...activities[pr.use])} ({pr.widthFt}′ × {pr.heightFt}′)
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className="secondary" onClick={addPresetRoom}>
+                    <Plus size={15} />
+                    {t('Drop room', 'कमरा जोड़ें')}
+                  </button>
                 </div>
                 {room && (
                   <label>
@@ -766,6 +1080,38 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
                         onChange={(e) => updateRoom(index, { ...room, name: e.target.value })}
                       />
                     </label>
+                    {active && dims && (
+                      <div className="jy-scale-box">
+                        <span className="jy-subhead">
+                          {t('Room size (ft)', 'कमरे का नाप (फ़ुट)')}
+                          {selectedMetrics && ` · ${Math.round(selectedMetrics.areaSqFt)} ft²`}
+                        </span>
+                        <div className="jy-size-pair">
+                          <input
+                            type="number"
+                            min={2}
+                            max={dims.widthFt}
+                            step="0.5"
+                            aria-label={t('Room width in feet', 'कमरे की चौड़ाई फ़ुट में')}
+                            value={roomW}
+                            onChange={(e) => setRoomW(e.target.value)}
+                          />
+                          <span>×</span>
+                          <input
+                            type="number"
+                            min={2}
+                            max={dims.heightFt}
+                            step="0.5"
+                            aria-label={t('Room depth in feet', 'कमरे की लंबाई फ़ुट में')}
+                            value={roomH}
+                            onChange={(e) => setRoomH(e.target.value)}
+                          />
+                          <button type="button" className="secondary" onClick={applyRoomResize}>
+                            {t('Resize', 'बदलें')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <div className="jy-inlines">
                       <button onClick={() => begin('polygon', index)}>
                         {t('Redraw outline', 'सीमा फिर बनाएँ')}
@@ -812,7 +1158,30 @@ export function FloorEditor({ plan, image, initial, lang, apply, cancel }: Props
       <div className="jy-foot">
         <span>
           {t('North', 'उत्तर')} {Number(p.north.toFixed(2))}°
+          {dims && ` · ${formatFeetInches(dims.widthFt)} × ${formatFeetInches(dims.heightFt)}`}
         </span>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            const svg = floorPlanSvgDocument(p, lang, { showGrid: Boolean(dims && feetGrid) })
+            downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${slug}-floor-plan.svg`)
+          }}
+        >
+          <Download />
+          {t('Export SVG', 'SVG डाउनलोड')}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            const svg = floorPlanSvgDocument(p, lang, { showGrid: Boolean(dims && feetGrid) })
+            void downloadSvgAsPng(svg, `${slug}-floor-plan.png`)
+          }}
+        >
+          <ImageDown />
+          {t('Export PNG', 'PNG डाउनलोड')}
+        </button>
         <button className="secondary" onClick={cancel}>
           {t('Cancel', 'रद्द करें')}
         </button>
